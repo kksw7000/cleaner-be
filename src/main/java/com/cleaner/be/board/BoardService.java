@@ -66,15 +66,17 @@ public class BoardService {
 			boards.getTotalElements(), boards.getTotalPages(), boards.isFirst(), boards.isLast());
 	}
 
-	/** 상세 조회 시 방문자별 최초 열람에만 조회수를 반영하고 시간순 댓글을 함께 반환합니다. */
+	/** 방문자 식별자가 있을 때 최초 열람만 집계하고, 식별자가 없으면 조회수 변경 없이 댓글을 반환합니다. */
 	@Transactional
 	public BoardResponse getBoard(Long boardId, Long memberId, String visitorId) {
-		// 게시글 행 잠금 → 회원 또는 브라우저 방문자 키 결정 → 최초 방문 저장 및 조회수 반영 → 댓글 조회 순서로 처리합니다.
+		// 게시글 행 잠금 → 식별 가능한 방문자의 최초 방문만 기록 → 댓글 조회 및 응답 변환 순서로 처리합니다.
 		Board board = boardRepository.findByIdForViewUpdate(boardId).orElseThrow(BoardNotFoundException::new);
-		String viewerKey = memberId == null ? "visitor:" + visitorId : "member:" + memberId;
-		if (!boardViewRepository.existsByBoardIdAndViewerKey(boardId, viewerKey)) {
-			boardViewRepository.save(new BoardView(boardId, viewerKey));
-			board.increaseViewCount();
+		if (memberId != null || visitorId != null) {
+			String viewerKey = memberId == null ? "visitor:" + visitorId : "member:" + memberId;
+			if (!boardViewRepository.existsByBoardIdAndViewerKey(boardId, viewerKey)) {
+				boardViewRepository.save(new BoardView(boardId, viewerKey));
+				board.increaseViewCount();
+			}
 		}
 		List<CommentResponse> comments = commentRepository.findByBoardIdOrderByCreatedAtAsc(boardId).stream()
 			.map(this::toCommentResponse).toList();
