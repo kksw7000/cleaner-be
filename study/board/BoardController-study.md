@@ -264,4 +264,4 @@ HTTP 어댑터이며 업무 정책을 서비스에 위임합니다.
 - 관련 타입: `cleaner-be/src/main/java/com/cleaner/be/auth/Member.java`, `cleaner-be/src/main/java/com/cleaner/be/common/entity/BaseTimeEntity.java
 
 ## 선택 인증 상세 조회 추가 설명
-GET `/api/boards/{id}`는 선택적으로 `X-Visitor-Id` 헤더를 받습니다. JWT가 있으면 SecurityContext의 회원 ID를 사용하고, 비로그인 요청에 헤더가 있을 때만 정규 UUID인지 확인합니다. 헤더가 없는 요청도 상세 조회는 성공하며 조회수는 집계하지 않습니다.
+GET `/api/boards/{id}`는 선택적으로 `X-Visitor-Id` 헤더를 받습니다. JWT가 있으면 SecurityContext의 회원 ID를 사용하고, 비로그인 요청에 헤더가 있을 때만 정규 UUID인지 확인합니다. 비로그인 요청은 `X-Visitor-Id` 헤더가 없어도 상세 조회에 성공하며 이 경우 조회수는 집계하지 않습니다. 로그인 회원은 `memberId`로 방문 기록을 저장해 조회수를 집계합니다.
