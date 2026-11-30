@@ -61,12 +61,12 @@ public class BoardController {
 		return boardService.getBoards(page, size, keyword);
 	}
 
-	/** 게시글 상세 정보와 댓글을 조회하고, 방문자 ID로 중복 조회수 증가를 막습니다. */
+	/** 게시글 상세 정보와 댓글을 조회하고, 식별 가능한 방문자만 중복 조회수 증가를 막습니다. */
 	@GetMapping("/{id}")
 	public BoardResponse getBoard(@PathVariable Long id,
 		@RequestHeader(value = "X-Visitor-Id", required = false) String visitorId) {
 		Long memberId = optionalCurrentMemberId();
-		String normalizedVisitorId = memberId == null ? validateVisitorId(visitorId) : null;
+		String normalizedVisitorId = memberId == null && visitorId != null ? validateVisitorId(visitorId) : null;
 		return boardService.getBoard(id, memberId, normalizedVisitorId);
 	}
 
