@@ -5,6 +5,6 @@ public class ReservationDateUnavailableException extends RuntimeException {
 
 	/** 사용자에게 다른 날짜를 선택해야 하는 이유를 일관되게 전달합니다. */
 	public ReservationDateUnavailableException() {
-		super("이미 예약된 날짜입니다. 다른 날짜를 선택해주세요.");
+		super("이미 예약되었거나 잠긴 시간대입니다. 다른 시간대를 선택해 주세요.");
 	}
 }

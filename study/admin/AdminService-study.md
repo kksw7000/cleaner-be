@@ -80,7 +80,7 @@ public class AdminService {
 	/** 회원 엔티티의 관리자 조회 정보를 응답 DTO로 옮겨 내부 엔티티 노출을 막습니다. */
 	private AdminMemberResponse toMemberResponse(Member member) {
 		return new AdminMemberResponse(member.getId(), member.getEmail(), member.getName(), member.getPhoneNumber(),
-			member.getRole(), member.isSuspended());
+			member.getRole(), member.isSuspended(), member.getOauthProvider(), member.getCreatedAt());
 	}
 }
 ```
@@ -95,7 +95,7 @@ public class AdminService {
 - 35~39행은 공지 상태 변경, 41~45행은 게시글 삭제, 47~51행은 관리자 댓글 삭제를 BoardService에 위임합니다. 각 작업은 `@Transactional`로 표시됩니다.
 - 53~59행은 회원 페이지 조회입니다. `PageRequest.of`에 0부터 시작하는 페이지, 크기, `id` 내림차순 정렬을 넣어 AuthService에 전달하고 결과를 응답 DTO로 만듭니다.
 - 61~65행은 회원 정지 상태를 AuthService에 전달하고 반환된 `Member`를 관리자 응답으로 변환합니다.
-- 67~71행의 `toMemberResponse`는 Member의 선택된 필드만 새 응답 DTO에 복사합니다. `this::toMemberResponse`는 현재 객체의 변환 메서드를 페이지 각 요소에 적용하는 메서드 참조입니다.
+- 67~71행의 `toMemberResponse`는 Member의 관리자 표시 정보와 가입 제공자·가입 시각만 새 응답 DTO에 복사합니다. 비밀번호와 외부 제공자 사용자 ID는 포함하지 않습니다. `this::toMemberResponse`는 현재 객체의 변환 메서드를 페이지 각 요소에 적용하는 메서드 참조입니다.
 - `Page<T>`는 결과 요소와 페이지 메타데이터를 함께 가진 Spring Data 타입입니다. 이 파일은 이를 외부 응답으로 직접 노출하지 않고 자체 DTO로 옮깁니다.
 
 ## 4. 메서드별 목적·입력·처리 순서·호출·반환·예외
@@ -107,7 +107,7 @@ public class AdminService {
 - `deleteComment`(50~53행): 댓글 ID와 관리자 ID를 BoardService에 전달해 관리자 댓글 삭제를 요청합니다.
 - `getMembers`(57~61행): 페이지 요청을 `id` 내림차순으로 생성하고 회원 페이지를 조회합니다. 각 Member를 `AdminMemberResponse`로 변환한 뒤 content와 현재/전체 페이지 정보를 `AdminMemberPageResponse`로 반환합니다.
 - `updateMemberSuspension`(65~67행): 회원 ID와 정지 여부를 AuthService에 넘기고, 반환된 Member를 관리자 응답으로 바꾸어 반환합니다. 미존재 회원의 예외는 AuthService에서 결정됩니다.
-- `toMemberResponse`(70~73행): ID, 이메일, 이름, 전화번호, 역할, 정지 여부만 DTO로 옮깁니다. 비밀번호 같은 인증 내부 정보는 인수/응답에 포함하지 않습니다.
+- `toMemberResponse`(70~73행): ID, 이메일, 이름, 전화번호, 역할, 정지 여부, 가입 제공자, 가입 시각을 DTO로 옮깁니다. 비밀번호와 외부 제공자 사용자 ID는 응답에 포함하지 않습니다.
 
 ## 5. 실제 실행 흐름
 
@@ -122,7 +122,7 @@ public class AdminService {
 - **확인됨:** AdminController가 이 서비스를 사용하고, 이 서비스가 BoardService/AuthService를 생성자 주입받습니다.
 - **확인됨:** BoardService는 관리자 공지 변경·댓글 삭제에서 관리자 역할을 확인하고, 게시글 삭제는 작성자 또는 관리자의 삭제 권한을 검사합니다.
 - **확인됨:** AuthService의 회원 조회는 페이지 기반이고, 정지 변경은 회원을 찾아 `updateSuspension`을 호출합니다. 존재하지 않는 회원은 `InvalidCredentialsException`으로 처리합니다.
-- **확인됨:** 관리자 응답 변환에는 `Member`의 ID/이메일/이름/전화번호/역할/정지 상태만 포함됩니다.
+- **확인됨:** 관리자 응답 변환에는 `Member`의 ID/이메일/이름/전화번호/역할/정지 상태/가입 제공자/가입 시각이 포함되며, 비밀번호와 외부 제공자 사용자 ID는 제외됩니다.
 - **추론:** Spring 프록시가 `@Transactional`을 적용하는 방식은 일반적인 Spring 동작에 따른 설명입니다. 프록시의 실제 런타임 적용 상태를 이 파일만으로 실행 검증한 것은 아닙니다.
 
 ## 7. 코드에서 실제 쓰이는 핵심 개념
@@ -137,8 +137,8 @@ public class AdminService {
 
 `GET /admin/members?page=0&size=10` 요청이 들어오면 Controller가 `getMembers(0, 10)`을 호출합니다. 이 메서드는 ID 내림차순 `PageRequest`를 만들고 AuthService에 전달합니다. 조회한 각 `Member`에서 여섯 필드만 복사해 content를 구성하고, 총 요소 수와 페이지 수 등의 값을 포함한 `AdminMemberPageResponse`를 반환합니다.
 
-예를 들어 첫 페이지에 10명이 있다면 응답 DTO의 `content`는 최대 10개의 `AdminMemberResponse`를 담습니다. 실제 회원 수와 값은 저장 데이터에 따라 달라지므로 샘플 회원을 사실처럼 가정하지 않습니다.
+예를 들어 첫 페이지에 10명이 있다면 응답 DTO의 `content`는 최대 10개의 `AdminMemberResponse`를 담습니다. 각 회원은 가입 방식과 가입 시각도 포함할 수 있으며, 레거시 데이터의 가입 시각이나 이메일 가입의 OAuth 제공자는 null일 수 있습니다.
 
 ## 9. 요약
 
-AdminService는 관리자 Controller와 도메인 서비스의 조정자입니다. 회원 응답은 내부 엔티티 대신 DTO로 변환하고, 목록은 페이지 단위로 조회합니다. 핵심 게시글/회원 규칙은 각 도메인 서비스가 유지합니다.
+AdminService는 관리자 Controller와 도메인 서비스의 조정자입니다. 회원 응답은 내부 엔티티 대신 DTO로 변환하고 가입 방식·가입 시각을 포함하며, 목록은 페이지 단위로 조회합니다. 핵심 게시글/회원 규칙은 각 도메인 서비스가 유지합니다.

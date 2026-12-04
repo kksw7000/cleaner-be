@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.any;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -30,6 +31,8 @@ class ReservationServiceNotificationTest {
 	private MemberRepository memberRepository;
 	private NotificationService notificationService;
 	private ReservationService reservationService;
+	private ReservationSlotLockRepository slotLockRepository;
+	private ReservationSlotGuardRepository guardRepository;
 	private Member admin;
 	private Member owner;
 	private Reservation reservation;
@@ -40,7 +43,13 @@ class ReservationServiceNotificationTest {
 		reservationRepository = mock(ReservationRepository.class);
 		memberRepository = mock(MemberRepository.class);
 		notificationService = mock(NotificationService.class);
-		reservationService = new ReservationService(reservationRepository, memberRepository, notificationService, FIXED_CLOCK);
+		slotLockRepository = mock(ReservationSlotLockRepository.class);
+		guardRepository = mock(ReservationSlotGuardRepository.class);
+		reservationService = new ReservationService(reservationRepository, memberRepository, notificationService, FIXED_CLOCK,
+			slotLockRepository, guardRepository);
+		when(guardRepository.lockGuard(1L)).thenReturn(1L);
+		when(slotLockRepository.existsByScheduledDateAndScheduledTime(any(), any())).thenReturn(false);
+		when(reservationRepository.existsByScheduledDateAndScheduledTimeAndStatusInAndIdNot(any(), any(), any(), any())).thenReturn(false);
 		admin = mock(Member.class);
 		owner = mock(Member.class);
 		reservation = mock(Reservation.class);

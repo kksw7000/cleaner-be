@@ -54,8 +54,8 @@ public class AdminService {
 
 	/** 회원 ID 내림차순 페이지를 조회하고 관리자 응답 형식으로 변환해 읽기 전용으로 반환합니다. */
 	@Transactional(readOnly = true)
-	public AdminMemberPageResponse getMembers(int page, int size) {
-		Page<Member> members = authService.getMembers(PageRequest.of(page, size, Sort.by(Sort.Order.desc("id"))));
+	public AdminMemberPageResponse getMembers(int page, int size, String keyword) {
+		Page<Member> members = authService.getMembers(PageRequest.of(page, size, Sort.by(Sort.Order.desc("id"))), keyword);
 		return new AdminMemberPageResponse(members.map(this::toMemberResponse).getContent(), members.getNumber(), members.getSize(),
 			members.getTotalElements(), members.getTotalPages(), members.isFirst(), members.isLast());
 	}
@@ -69,6 +69,6 @@ public class AdminService {
 	/** 회원 엔티티의 관리자 조회 정보를 응답 DTO로 옮겨 내부 엔티티 노출을 막습니다. */
 	private AdminMemberResponse toMemberResponse(Member member) {
 		return new AdminMemberResponse(member.getId(), member.getEmail(), member.getName(), member.getPhoneNumber(),
-			member.getRole(), member.isSuspended());
+			member.getRole(), member.isSuspended(), member.getOauthProvider(), member.getCreatedAt());
 	}
 }

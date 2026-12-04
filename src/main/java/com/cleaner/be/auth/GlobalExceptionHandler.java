@@ -17,7 +17,12 @@ import com.cleaner.be.reservation.ReservationNotFoundException;
 import com.cleaner.be.reservation.ReservationDateUnavailableException;
 import com.cleaner.be.reservation.ReservationYearOutOfRangeException;
 import com.cleaner.be.reservation.ReservationPastDateException;
+import com.cleaner.be.reservation.InvalidReservationTimeException;
+import com.cleaner.be.reservation.ReservationSlotConflictException;
+import com.cleaner.be.reservation.ReservationCancellationNotAllowedException;
+import com.cleaner.be.reservation.ReservationStatusChangeNotAllowedException;
 import com.cleaner.be.notification.NotificationNotFoundException;
+import com.cleaner.be.service.ServiceNotFoundException;
 
 import jakarta.validation.ConstraintViolationException;
 
@@ -76,7 +81,7 @@ public class GlobalExceptionHandler {
 
 	/** 게시글·댓글·예약·알림 미존재 예외를 공통 404 응답으로 변환합니다. */
 	@ExceptionHandler({BoardNotFoundException.class, CommentNotFoundException.class, ReservationNotFoundException.class,
-		NotificationNotFoundException.class})
+		NotificationNotFoundException.class, ServiceNotFoundException.class})
 	@ResponseStatus(HttpStatus.NOT_FOUND)
 	public Map<String, String> handleNotFound(RuntimeException exception) {
 		return Map.of("message", exception.getMessage());
@@ -90,10 +95,31 @@ public class GlobalExceptionHandler {
 	}
 
 	/** 이미 선택된 날짜의 예약 요청을 409로 변환하여 클라이언트가 다른 날짜를 선택하도록 안내합니다. */
-	@ExceptionHandler(ReservationDateUnavailableException.class)
+	@ExceptionHandler({ReservationDateUnavailableException.class, ReservationSlotConflictException.class})
 	@ResponseStatus(HttpStatus.CONFLICT)
-	public Map<String, String> handleReservationDateUnavailable(ReservationDateUnavailableException exception) {
+	public Map<String, String> handleReservationDateUnavailable(RuntimeException exception) {
+		return Map.of("message", exception.getMessage() == null ? "이미 예약되었거나 잠긴 시간대입니다." : exception.getMessage());
+	}
+
+	/** 취소할 수 없는 예약 상태를 409로 반환합니다. */
+	@ExceptionHandler(ReservationCancellationNotAllowedException.class)
+	@ResponseStatus(HttpStatus.CONFLICT)
+	public Map<String, String> handleReservationCancellationNotAllowed(ReservationCancellationNotAllowedException exception) {
 		return Map.of("message", exception.getMessage());
+	}
+
+	/** 완료된 예약의 상태 변경 불가를 409로 반환합니다. */
+	@ExceptionHandler(ReservationStatusChangeNotAllowedException.class)
+	@ResponseStatus(HttpStatus.CONFLICT)
+	public Map<String, String> handleReservationStatusChangeNotAllowed(ReservationStatusChangeNotAllowedException exception) {
+		return Map.of("message", exception.getMessage());
+	}
+
+	/** 허용하지 않는 시간 슬롯을 400으로 변환해 요청값 오류를 안내합니다. */
+	@ExceptionHandler(InvalidReservationTimeException.class)
+	@ResponseStatus(HttpStatus.BAD_REQUEST)
+	public Map<String, String> handleInvalidReservationTime() {
+		return Map.of("message", "예약 가능한 시간대를 선택해 주세요.");
 	}
 
 	/** 과거 예약 날짜 요청을 400으로 변환해 클라이언트가 날짜를 다시 선택하도록 안내합니다. */
@@ -116,4 +142,5 @@ public class GlobalExceptionHandler {
 	public Map<String, String> handleReservationYearOutOfRange(ReservationYearOutOfRangeException exception) {
 		return Map.of("message", exception.getMessage());
 	}
+
 }

@@ -6,9 +6,14 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.time.LocalDateTime;
+import org.springframework.data.annotation.CreatedDate;
+import org.springframework.data.jpa.domain.support.AuditingEntityListener;
+import jakarta.persistence.EntityListeners;
 
 /** 인증·게시판 기능이 공유하며 계정 식별 정보와 권한·정지 상태를 보관하는 회원 엔티티입니다. */
 @Entity
+@EntityListeners(AuditingEntityListener.class)
 @Table(name = "members")
 public class Member {
 
@@ -45,6 +50,11 @@ public class Member {
 	// 정지 상태는 기존 Access Token을 가진 회원도 다음 요청에서 즉시 차단하기 위해 회원 정보에 보관합니다.
 	@Column(nullable = false)
 	private boolean suspended;
+
+	// 기존 회원은 가입 시각을 복원할 수 없어 null로 두고 신규 가입부터 감사 시각을 기록합니다.
+	@CreatedDate
+	@Column(name = "created_at")
+	private LocalDateTime createdAt;
 
 	protected Member() {
 	}
@@ -101,6 +111,11 @@ public class Member {
 
 	public boolean isSuspended() {
 		return suspended;
+	}
+
+	/** 기간별 신규 가입 통계에 사용할 실제 가입 감사 시각을 반환합니다. */
+	public LocalDateTime getCreatedAt() {
+		return createdAt;
 	}
 
 	/** 관리자가 계정을 정지 또는 해제할 때만 호출해 인증 흐름이 단일 상태 값을 확인하도록 합니다. */

@@ -5,6 +5,6 @@ public class ReservationPastDateException extends RuntimeException {
 
 	/** 오늘 이전 날짜는 예약할 수 없다는 이유를 회원에게 전달합니다. */
 	public ReservationPastDateException() {
-		super("지난 날짜는 예약할 수 없습니다.");
+		super("지난 날짜 또는 현재 시각과 같거나 지난 시간은 예약할 수 없습니다.");
 	}
 }

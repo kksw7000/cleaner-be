@@ -23,6 +23,7 @@ import com.cleaner.be.auth.MemberRepository;
 import com.cleaner.be.notification.NotificationService;
 import com.cleaner.be.notification.NotificationType;
 import com.cleaner.be.reservation.dto.ReservationCreateRequest;
+import com.cleaner.be.reservation.dto.ReservationResponse;
 
 /** 예약 날짜 정책이 한국 날짜와 활성 상태 조회를 기준으로 동작하는지 확인합니다. */
 class ReservationDatePolicyTest {
@@ -33,6 +34,8 @@ class ReservationDatePolicyTest {
 	private MemberRepository memberRepository;
 	private NotificationService notificationService;
 	private ReservationService reservationService;
+	private ReservationSlotLockRepository slotLockRepository;
+	private ReservationSlotGuardRepository guardRepository;
 
 	/** 예약 저장 경계와 회원 조회를 대역으로 만들어 날짜 규칙만 검증합니다. */
 	@BeforeEach
@@ -40,23 +43,41 @@ class ReservationDatePolicyTest {
 		reservationRepository = mock(ReservationRepository.class);
 		memberRepository = mock(MemberRepository.class);
 		notificationService = mock(NotificationService.class);
-		reservationService = new ReservationService(reservationRepository, memberRepository, notificationService, FIXED_CLOCK);
-		when(memberRepository.findById(1L)).thenReturn(Optional.of(mock(Member.class)));
-		when(reservationRepository.existsByScheduledDateAndStatusIn(any(), anyCollection())).thenReturn(false);
+		slotLockRepository = mock(ReservationSlotLockRepository.class);
+		guardRepository = mock(ReservationSlotGuardRepository.class);
+		reservationService = new ReservationService(reservationRepository, memberRepository, notificationService, FIXED_CLOCK,
+			slotLockRepository, guardRepository);
+		Member member = mock(Member.class);
+		when(member.getRole()).thenReturn(com.cleaner.be.auth.Role.USER);
+		when(memberRepository.findById(1L)).thenReturn(Optional.of(member));
+		when(guardRepository.lockGuard(1L)).thenReturn(1L);
+		when(slotLockRepository.existsByScheduledDateAndScheduledTime(any(), any())).thenReturn(false);
+		when(reservationRepository.existsByScheduledDateAndScheduledTimeAndStatusIn(any(), any(), anyCollection())).thenReturn(false);
 		when(reservationRepository.saveAndFlush(any(Reservation.class))).thenAnswer(invocation -> invocation.getArgument(0));
 	}
 
-	/** 대한민국 오늘 날짜는 선택한 시각이 지나갔더라도 예약 요청을 허용합니다. */
+	/** 한국 현재 시각보다 미래인 오늘의 허용 슬롯을 생성하며 자동 확정 알림을 보냅니다. */
 	@Test
 	void todayIsAllowed() {
 		LocalDate today = LocalDate.now(FIXED_CLOCK);
 
-		reservationService.createReservation(1L, request(today.atStartOfDay()));
+		ReservationResponse response = reservationService.createReservation(1L, request(today.atTime(10, 0)));
 
-		verify(reservationRepository).existsByScheduledDateAndStatusIn(today,
-			java.util.List.of(ReservationStatus.PENDING, ReservationStatus.APPROVED));
-		verify(notificationService).create(any(Member.class), any(Reservation.class), eq(NotificationType.RESERVATION_RECEIVED),
-			eq("예약 요청이 접수되었습니다."));
+		org.assertj.core.api.Assertions.assertThat(response.status()).isEqualTo(ReservationStatus.APPROVED);
+		verify(notificationService).create(any(Member.class), any(Reservation.class), eq(NotificationType.RESERVATION_APPROVED),
+			eq("예약이 자동 확정되었습니다."));
+	}
+
+	/** 오늘 현재 시각과 같거나 지난 시간, 지원하지 않는 시간은 차단합니다. */
+	@Test
+	void todayCurrentOrPastTimeAndUnsupportedTimeAreRejected() {
+		LocalDate today = LocalDate.now(FIXED_CLOCK);
+		assertThatThrownBy(() -> reservationService.createReservation(1L, request(today.atTime(9, 0))))
+			.isInstanceOf(ReservationPastDateException.class);
+		assertThatThrownBy(() -> reservationService.createReservation(1L, request(today.atTime(8, 0))))
+			.isInstanceOf(ReservationPastDateException.class);
+		assertThatThrownBy(() -> reservationService.createReservation(1L, request(today.atTime(12, 0))))
+			.isInstanceOf(InvalidReservationTimeException.class);
 	}
 
 	/** 대한민국 어제 날짜는 데이터베이스 조회나 저장 전에 예약 요청을 거부합니다. */

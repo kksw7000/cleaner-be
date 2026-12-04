@@ -2,6 +2,7 @@ package com.cleaner.be.reservation;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 
 import com.cleaner.be.auth.Member;
 import com.cleaner.be.common.entity.BaseTimeEntity;
@@ -36,6 +37,9 @@ public class Reservation extends BaseTimeEntity {
 	@Column(nullable = false)
 	private LocalDate scheduledDate;
 
+	@Column(name = "scheduled_time", nullable = false)
+	private LocalTime scheduledTime;
+
 	@Column(nullable = false, length = 200)
 	private String address;
 
@@ -58,23 +62,26 @@ public class Reservation extends BaseTimeEntity {
 	protected Reservation() {
 	}
 
-	/** 생성 시에는 관리자가 아직 검토하지 않았으므로 모든 예약을 PENDING 상태로 시작합니다. */
+	/** 새 예약을 즉시 확정 상태로 저장해 승인 대기 단계를 없앱니다. */
 	public Reservation(ServiceCategory serviceCategory, LocalDateTime scheduledAt, String address, String contactName,
 		String contactPhone, String requestNote, Member member) {
 		this.serviceCategory = serviceCategory;
 		this.scheduledAt = scheduledAt;
 		this.scheduledDate = scheduledAt.toLocalDate();
+		this.scheduledTime = scheduledAt.toLocalTime();
 		this.address = address;
 		this.contactName = contactName;
 		this.contactPhone = contactPhone;
 		this.requestNote = requestNote;
 		this.member = member;
+		this.status = ReservationStatus.APPROVED;
 	}
 
 	public Long getId() { return id; }
 	public ServiceCategory getServiceCategory() { return serviceCategory; }
 	public LocalDateTime getScheduledAt() { return scheduledAt; }
 	public LocalDate getScheduledDate() { return scheduledDate; }
+	public LocalTime getScheduledTime() { return scheduledTime; }
 	public String getAddress() { return address; }
 	public String getContactName() { return contactName; }
 	public String getContactPhone() { return contactPhone; }

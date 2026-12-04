@@ -31,6 +31,8 @@ class ReservationServiceConstraintTest {
 	private MemberRepository memberRepository;
 	private NotificationService notificationService;
 	private ReservationService reservationService;
+	private ReservationSlotLockRepository slotLockRepository;
+	private ReservationSlotGuardRepository guardRepository;
 
 	/** 저장 경계의 예외 처리만 독립적으로 검증하도록 repository 의존성을 대역으로 준비합니다. */
 	@BeforeEach
@@ -38,15 +40,22 @@ class ReservationServiceConstraintTest {
 		reservationRepository = mock(ReservationRepository.class);
 		memberRepository = mock(MemberRepository.class);
 		notificationService = mock(NotificationService.class);
-		reservationService = new ReservationService(reservationRepository, memberRepository, notificationService, FIXED_CLOCK);
-		when(memberRepository.findById(1L)).thenReturn(Optional.of(mock(Member.class)));
-		when(reservationRepository.existsByScheduledDateAndStatusIn(any(), any())).thenReturn(false);
+		slotLockRepository = mock(ReservationSlotLockRepository.class);
+		guardRepository = mock(ReservationSlotGuardRepository.class);
+		reservationService = new ReservationService(reservationRepository, memberRepository, notificationService, FIXED_CLOCK,
+			slotLockRepository, guardRepository);
+		Member member = mock(Member.class);
+		when(member.getRole()).thenReturn(com.cleaner.be.auth.Role.USER);
+		when(memberRepository.findById(1L)).thenReturn(Optional.of(member));
+		when(guardRepository.lockGuard(1L)).thenReturn(1L);
+		when(slotLockRepository.existsByScheduledDateAndScheduledTime(any(), any())).thenReturn(false);
+		when(reservationRepository.existsByScheduledDateAndScheduledTimeAndStatusIn(any(), any(), any())).thenReturn(false);
 	}
 
-	/** 동시 예약으로 날짜 unique constraint가 위반되면 예약 불가 도메인 예외로 바꿉니다. */
+	/** 동시 예약으로 같은 시간 슬롯 unique constraint가 위반되면 예약 불가 도메인 예외로 바꿉니다. */
 	@Test
 	void scheduledDateUniqueConstraintBecomesReservationUnavailable() {
-		DataIntegrityViolationException databaseException = integrityViolation("uk_reservations_active_scheduled_date");
+		DataIntegrityViolationException databaseException = integrityViolation("uk_reservations_active_scheduled_slot");
 		when(reservationRepository.saveAndFlush(any(Reservation.class))).thenThrow(databaseException);
 
 		assertThatThrownBy(this::createReservation)
@@ -67,7 +76,7 @@ class ReservationServiceConstraintTest {
 	private void createReservation() {
 		reservationService.createReservation(1L, new ReservationCreateRequest(
 			ServiceCategory.MATTRESS,
-			LocalDateTime.now(FIXED_CLOCK).plusDays(1),
+			LocalDateTime.now(FIXED_CLOCK).plusDays(1).withHour(10),
 			"주소",
 			"예약자",
 			"01012345678",
