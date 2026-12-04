@@ -46,7 +46,7 @@ public class ReservationController {
 		this.reservationService = reservationService;
 	}
 
-	/** 검증된 예약 요청을 로그인 회원의 예약으로 생성하고, 관리자가 검토할 PENDING 상태를 반환합니다. */
+	/** 검증된 예약 요청을 로그인 회원의 예약으로 생성하고 자동 승인된 APPROVED 상태를 반환합니다. */
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
 	public ReservationResponse createReservation(@Valid @RequestBody ReservationCreateRequest request) {

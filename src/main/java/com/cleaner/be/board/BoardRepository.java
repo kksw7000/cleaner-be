@@ -7,6 +7,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import java.time.LocalDateTime;
+import java.util.List;
 
 import jakarta.persistence.LockModeType;
 
@@ -26,4 +28,12 @@ public interface BoardRepository extends JpaRepository<Board, Long> {
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select board from Board board where board.id = :id")
 	java.util.Optional<Board> findByIdForViewUpdate(@Param("id") Long id);
+
+	/** 생성 시각 범위에 해당하는 신규 게시글 수를 집계합니다. */
+	long countByCreatedAtGreaterThanEqualAndCreatedAtLessThan(LocalDateTime startInclusive, LocalDateTime endExclusive);
+
+	/** 해당 기간의 게시글 생성을 DB에서 날짜별로 그룹 집계해 데이터 전체를 앱으로 읽지 않게 합니다. */
+	@Query(value = "select cast(created_at as date) as bucket_day, count(*) as total from boards where created_at >= :startInclusive and created_at < :endExclusive group by cast(created_at as date) order by bucket_day", nativeQuery = true)
+	List<Object[]> countCreatedByDay(@Param("startInclusive") LocalDateTime startInclusive,
+		@Param("endExclusive") LocalDateTime endExclusive);
 }

@@ -54,7 +54,7 @@ public record ReservationCreateRequest(
 ## 6. 관계: 확인된 사실과 추론
 
 - **코드로 확인됨:** 회원 생성 Controller가 요청 타입을 받고 서비스가 accessor로 데이터를 사용합니다.
-- **코드로 확인됨:** 이 타입에는 상태값 필드가 없습니다. 새 예약의 초기 상태는 [`Reservation.java`](../../../src/main/java/com/cleaner/be/reservation/Reservation.java)에서 `PENDING`으로 정해집니다.
+- **코드로 확인됨:** 이 타입에는 상태값 필드가 없습니다. 생성자 경로의 새 예약은 [`Reservation.java`](../../../src/main/java/com/cleaner/be/reservation/Reservation.java)에서 `APPROVED`로 자동 승인됩니다. 기존 `PENDING` 예약은 호환을 위해 유지됩니다.
 - **추론:** Validation 실패에 대한 응답 본문과 상태 코드는 현재 파일만으로 특정할 수 없으며 Spring 설정/예외 처리 설정을 추가 확인해야 합니다.
 - 관련: [`ServiceCategory.java`](../../../src/main/java/com/cleaner/be/reservation/ServiceCategory.java), [`ReservationResponse.java`](../../../src/main/java/com/cleaner/be/reservation/dto/ReservationResponse.java)
 

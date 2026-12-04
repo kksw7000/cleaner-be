@@ -1,6 +1,7 @@
 package com.cleaner.be.admin;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 
@@ -10,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
@@ -62,5 +64,46 @@ class AdminAuthorizationTest {
 	void unauthenticatedUserCannotAccessAdminBoards() throws Exception {
 		mockMvc.perform(get("/admin/boards"))
 			.andExpect(status().isUnauthorized());
+	}
+
+	/** 일반 회원이 새 대시보드와 서비스 관리 API에 접근하면 모두 403으로 거부되는지 확인합니다. */
+	@Test
+	void userCannotAccessDashboardOrManageServices() throws Exception {
+		Member user = memberRepository.save(new Member("regular@example.com", "encoded-password", "regular", "01012345678"));
+		String accessToken = jwtTokenProvider.createAccessToken(user);
+		mockMvc.perform(get("/admin/dashboard").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
+			.andExpect(status().isForbidden());
+		mockMvc.perform(post("/admin/services").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"test\",\"category\":\"MATTRESS\",\"description\":\"test\",\"price\":1,\"imageId\":\"test\"}"))
+			.andExpect(status().isForbidden());
+	}
+
+	/** 예약 API는 관리자 토큰을 받아도 일반 USER 역할이 아니면 403으로 거부합니다. */
+	@Test
+	void adminCannotCreateReservation() throws Exception {
+		Member admin = memberRepository.save(new Member("admin-reservation@example.com", "encoded-password", "admin", "01055556666"));
+		java.lang.reflect.Field role = Member.class.getDeclaredField("role");
+		role.setAccessible(true);
+		role.set(admin, com.cleaner.be.auth.Role.ADMIN);
+		memberRepository.saveAndFlush(admin);
+		String accessToken = jwtTokenProvider.createAccessToken(admin);
+		String date = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).plusDays(5).toString();
+		mockMvc.perform(post("/api/reservations").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"serviceCategory\":\"MATTRESS\",\"scheduledAt\":\"" + date + "T10:00:00\",\"address\":\"주소\",\"contactName\":\"관리자\",\"contactPhone\":\"01055556666\"}"))
+			.andExpect(status().isForbidden());
+	}
+
+	/** ADMIN 전용 시간 잠금 API가 인증 전과 USER 역할에 대해 차단되는지 검증합니다. */
+	@Test
+	void reservationSlotLocksRequireAdminRole() throws Exception {
+		mockMvc.perform(get("/admin/reservations/slots").param("year", "2026").param("month", "12"))
+			.andExpect(status().isUnauthorized());
+		Member user = memberRepository.save(new Member("slot-user-auth@example.com", "encoded-password", "user", "01077778888"));
+		String accessToken = jwtTokenProvider.createAccessToken(user);
+		mockMvc.perform(post("/admin/reservations/slots").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+				.contentType(MediaType.APPLICATION_JSON).content("{\"date\":\"2026-12-20\",\"time\":\"10:00:00\"}"))
+			.andExpect(status().isForbidden());
 	}
 }

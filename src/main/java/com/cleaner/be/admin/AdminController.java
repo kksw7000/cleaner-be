@@ -71,8 +71,8 @@ public class AdminController {
 	/** 페이지 정보를 받아 회원 관리 화면에 필요한 회원 목록을 조회합니다. */
 	@GetMapping("/members")
 	public AdminMemberPageResponse getMembers(@RequestParam(defaultValue = "0") @Min(0) int page,
-		@RequestParam(defaultValue = "10") @Min(1) @Max(100) int size) {
-		return adminService.getMembers(page, size);
+		@RequestParam(defaultValue = "10") @Min(1) @Max(100) int size, @RequestParam(required = false) String keyword) {
+		return adminService.getMembers(page, size, keyword);
 	}
  
 	/** 요청의 정지 여부를 회원 계정에 반영하고 변경된 회원 정보를 반환합니다. */

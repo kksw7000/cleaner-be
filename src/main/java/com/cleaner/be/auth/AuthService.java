@@ -90,6 +90,14 @@ public class AuthService {
 		return memberRepository.findAll(pageable);
 	}
 
+	/** 검색어가 있으면 이메일·이름·전화번호를 검색하고 없으면 전체 회원 페이지를 반환합니다. */
+	@Transactional(readOnly = true)
+	public Page<Member> getMembers(Pageable pageable, String keyword) {
+		String term = keyword == null ? "" : keyword.trim();
+		return term.isEmpty() ? memberRepository.findAll(pageable)
+			: memberRepository.findByEmailContainingIgnoreCaseOrNameContainingIgnoreCaseOrPhoneNumberContaining(term, term, term, pageable);
+	}
+
 	/** 관리자 요청으로만 호출되며, 상태 변경 후 JWT 필터가 다음 요청부터 즉시 차단합니다. */
 	@Transactional
 	public Member updateMemberSuspension(Long memberId, boolean suspended) {

@@ -67,7 +67,7 @@ public class Reservation extends BaseTimeEntity {
 	protected Reservation() {
 	}
 
-	/** 생성 시에는 관리자가 아직 검토하지 않았으므로 모든 예약을 PENDING 상태로 시작합니다. */
+	/** 새 예약을 자동 승인 상태로 저장해 승인 대기 단계를 거치지 않습니다. */
 	public Reservation(ServiceCategory serviceCategory, LocalDateTime scheduledAt, String address, String contactName,
 		String contactPhone, String requestNote, Member member) {
 		this.serviceCategory = serviceCategory;
@@ -78,6 +78,7 @@ public class Reservation extends BaseTimeEntity {
 		this.contactPhone = contactPhone;
 		this.requestNote = requestNote;
 		this.member = member;
+		this.status = ReservationStatus.APPROVED;
 	}
 
 	public Long getId() { return id; }
@@ -112,16 +113,16 @@ public class Reservation extends BaseTimeEntity {
 - `scheduledDate`는 `scheduledAt`에서 파생한 날짜 전용 컬럼으로, 날짜 기준 중복 예약을 확인하고 달력 가용성을 조회하는 데 사용됩니다.
 - `address`, `contactName`, `contactPhone`은 각각 방문 주소, 연락 이름, 전화번호 문자열 컬럼이며 null 불가와 길이 제한이 있습니다.
 - `requestNote`는 선택 입력이고 DB `TEXT` 컬럼 정의를 사용합니다.
-- `status`는 문자열 enum이며 기본값은 `PENDING`, null 불가입니다.
+- `status`는 문자열 enum이며 필드 초기값은 `PENDING`이고 null 불가입니다. 공개 예약 생성자는 이를 `APPROVED`로 덮어써 신규 예약을 자동 승인합니다.
 - `member`는 필수 `ManyToOne` 회원 관계입니다. `LAZY`는 실제 필요 시 연관 객체를 조회하도록 하는 fetch 설정입니다.
 - `protected Reservation()`은 JPA가 엔티티를 복원할 때 사용할 생성자입니다.
-- 공개 생성자는 모든 예약 필드를 인자로 받아 저장하며, 예약 날짜도 예약 시각에서 계산해 함께 보관하고 상태는 기본 초기값을 유지합니다.
+- 공개 생성자는 모든 예약 필드를 인자로 받아 저장하며, 예약 날짜도 예약 시각에서 계산해 함께 보관하고 상태를 `APPROVED`로 설정합니다. 필드 초기값 `PENDING`은 그대로 선언되어 있지만 신규 예약 생성 경로에서는 사용되지 않습니다.
 - getter들은 ID, 예약 입력, 예약 날짜, 상태, 회원 연관을 반환합니다. 입력을 받지 않고 예외를 직접 던지지 않습니다.
 - `updateStatus`는 새 상태를 받아 `status`에 대입하며 반환값은 없습니다. 상태 전이 제한 로직은 없습니다.
 
 ## 4. 메서드 분석
 
-- `Reservation(...)`: 입력은 카테고리, 일정, 주소, 이름, 전화번호, 선택 메모, 회원입니다. `scheduledAt.toLocalDate()`로 날짜 컬럼 값을 파생해 저장하고 `PENDING` 기본값은 바꾸지 않습니다. `scheduledAt`이 null이면 날짜 추출 시 예외가 발생하므로 입력 DTO 검증이 선행되어야 합니다.
+- `Reservation(...)`: 입력은 카테고리, 일정, 주소, 이름, 전화번호, 선택 메모, 회원입니다. `scheduledAt.toLocalDate()`로 날짜 컬럼 값을 파생하고 새 예약 상태를 `APPROVED`로 설정합니다. 필드의 `PENDING` 기본값은 공개 생성 경로에서 덮어씁니다. `scheduledAt`이 null이면 날짜 추출 시 예외가 발생하므로 입력 DTO 검증이 선행되어야 합니다.
 - 각 `get...()` 메서드: 대응 필드 하나를 반환합니다. 입력과 추가 호출, 명시적 예외가 없습니다.
 - `updateStatus(status)`: 상태를 입력받아 필드에 대입하고 반환값은 `void`입니다. null 검사나 상태 전이 예외를 수행하지 않습니다.
 - `protected Reservation()`: JPA용 기본 생성자이며 입력/반환/업무 처리가 없습니다.
@@ -154,4 +155,4 @@ Reservation reservation = new Reservation(
 
 ## 9. 요약
 
-예약 데이터의 영속 엔티티이며 상태 기본값을 `PENDING`으로 두고 예약 시각과 날짜 키, 회원 및 생성·수정 시각을 연결합니다. API 검증과 권한 판단은 DTO·서비스 계층이 맡습니다.
+예약 데이터의 영속 엔티티이며, 기본 필드는 과거 호환 상태 `PENDING`을 두지만 공개 생성자는 신규 예약을 `APPROVED`로 자동 승인합니다. 예약 시각과 날짜 키, 회원 및 생성·수정 시각을 연결합니다. API 검증과 권한 판단은 DTO·서비스 계층이 맡습니다.

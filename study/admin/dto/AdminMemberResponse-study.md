@@ -9,6 +9,8 @@
 ```java
 package com.cleaner.be.admin.dto;
 
+import java.time.LocalDateTime;
+
 import com.cleaner.be.auth.Role;
 
 /** 관리자 회원 조회와 정지 상태 변경 응답으로 사용하며, 인증 정보는 제외하고 회원 관리에 필요한 정보만 반환합니다. */
@@ -18,7 +20,9 @@ public record AdminMemberResponse(
 	String name,
 	String phoneNumber,
 	Role role,
-	boolean suspended
+	boolean suspended,
+	String oauthProvider,
+	LocalDateTime createdAt
 ) {
 }
 ```
@@ -29,17 +33,17 @@ public record AdminMemberResponse(
 - 3행은 회원의 역할 enum을 가져옵니다.
 - 5행의 JavaDoc은 응답의 목적과 인증 정보를 반환하지 않는 의도를 설명합니다.
 - 6행은 공개 record 타입을 선언합니다.
-- 7행 `Long id`는 회원 식별자입니다. 객체형 `Long`은 null을 표현할 수 있지만 정상 회원 응답에서는 ID가 존재해야 합니다.
-- 8~10행의 `String`은 이메일, 이름, 전화번호입니다.
-- 11행의 `Role`은 USER 또는 ADMIN과 같은 회원 역할 타입입니다.
-- 12행 `boolean suspended`는 계정 정지 상태입니다.
+- `id`, `email`, `name`, `phoneNumber`는 회원 식별·표시 정보입니다. `name`은 관리자 화면에서 닉네임으로 표시합니다.
+- `role`은 USER 또는 ADMIN 역할이고, `suspended`는 계정 정지 상태입니다.
+- `oauthProvider`는 소셜 가입 제공자이며 이메일 가입은 null입니다. 제공자 사용자 ID와 같은 외부 계정 식별 정보는 반환하지 않습니다.
+- `createdAt`은 가입 시각이며, 기존 데이터처럼 시각을 복원할 수 없으면 null입니다.
 - 컴파일러는 필드에 해당하는 record component, canonical constructor, 접근자, `equals`/`hashCode`/`toString`을 생성합니다.
 
 ## 4. 생성·입력·접근 방법
 
 - 이 파일에 직접 구현된 사용자 정의 메서드는 없습니다.
-- 생성자는 `AdminMemberResponse(id, email, name, phoneNumber, role, suspended)` 형태로 여섯 값을 받습니다.
-- 접근자는 `id()`, `email()`, `name()`, `phoneNumber()`, `role()`, `suspended()`입니다.
+- 생성자는 `AdminMemberResponse(id, email, name, phoneNumber, role, suspended, oauthProvider, createdAt)` 형태로 값을 받습니다.
+- 접근자는 각 record component와 같은 이름을 사용합니다.
 - 실제 생성 지점은 `AdminService.toMemberResponse`이며 Member getter의 결과를 순서대로 전달합니다.
 - record 선언 자체는 예외를 던지지 않습니다. 전달된 값이 유효한지 별도 검증하는 코드도 이 파일에는 없습니다.
 
@@ -52,8 +56,8 @@ public record AdminMemberResponse(
 
 ## 6. 확인된 관계와 추론
 
-- **확인됨:** AdminService가 `Member`에서 ID, 이메일, 이름, 전화번호, 역할, 정지 여부를 추출해 이 DTO를 생성합니다.
-- **확인됨:** Member에는 비밀번호와 OAuth 정보도 있지만 응답 DTO에 포함되지 않습니다. 따라서 이 변환 경로는 해당 값을 전달하지 않습니다.
+- **확인됨:** AdminService가 `Member`에서 ID, 이메일, 이름, 전화번호, 역할, 정지 여부, OAuth 제공자, 가입 시각을 추출해 이 DTO를 생성합니다.
+- **확인됨:** Member의 비밀번호와 OAuth 제공자 사용자 ID는 응답 DTO에 포함되지 않습니다.
 - **확인됨:** `Role` enum에는 `USER`, `ADMIN`이 선언되어 있습니다.
 - **추론:** 프론트엔드는 이 응답으로 관리자 회원 목록을 표시할 수 있습니다. 실제 화면이나 JSON 필드 casing은 UI/직렬화 설정을 더 확인해야 합니다.
 
@@ -66,8 +70,8 @@ public record AdminMemberResponse(
 
 ## 8. 동작에 충실한 예시
 
-생성 형태는 `new AdminMemberResponse(member.getId(), member.getEmail(), member.getName(), member.getPhoneNumber(), member.getRole(), member.isSuspended())`입니다. 이 예시는 실제 코드의 필드 매핑과 같습니다. 실제 ID, 개인 정보, 역할 값은 데이터베이스에 따라 달라지므로 임의의 회원 데이터로 단정하지 않습니다.
+생성 형태는 `new AdminMemberResponse(member.getId(), member.getEmail(), member.getName(), member.getPhoneNumber(), member.getRole(), member.isSuspended(), member.getOauthProvider(), member.getCreatedAt())`입니다. 이 예시는 실제 코드의 필드 매핑과 같습니다. 실제 ID, 개인 정보, 역할 값은 데이터베이스에 따라 달라지므로 임의의 회원 데이터로 단정하지 않습니다.
 
 ## 9. 요약
 
-AdminMemberResponse는 관리자에게 보여줄 회원 정보를 여섯 필드로 제한한 응답 record입니다. AdminService가 Member에서 필요한 값만 복사하며, 비밀번호 등 내부 인증 정보는 이 DTO에 들어가지 않습니다.
+AdminMemberResponse는 관리자에게 필요한 회원 정보와 가입 정보를 반환하는 응답 record입니다. AdminService가 Member에서 필요한 값만 복사하며, 비밀번호와 외부 제공자 사용자 ID는 응답하지 않습니다.

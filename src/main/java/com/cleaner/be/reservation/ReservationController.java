@@ -10,6 +10,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -40,7 +41,7 @@ public class ReservationController {
 		this.reservationService = reservationService;
 	}
 
-	/** 검증된 예약 요청을 로그인 회원의 예약으로 생성하고, 관리자가 검토할 PENDING 상태를 반환합니다. */
+	/** 검증된 예약 요청을 로그인 회원의 예약으로 생성하고 자동 승인된 APPROVED 상태를 반환합니다. */
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
 	public ReservationResponse createReservation(@Valid @RequestBody ReservationCreateRequest request) {
@@ -51,6 +52,12 @@ public class ReservationController {
 	@GetMapping
 	public List<ReservationResponse> getMyReservations() {
 		return reservationService.getMyReservations(currentMemberId());
+	}
+
+	/** 로그인 회원이 본인 예약을 취소합니다. */
+	@PostMapping("/{id}/cancel")
+	public ReservationResponse cancelMyReservation(@PathVariable Long id) {
+		return reservationService.cancelMyReservation(id, currentMemberId());
 	}
 
 	/** 현재 연도 기준 ±3년과 월 1~12 범위의 달력 가용성을 반환해 잘못된 연월 조회를 HTTP 경계에서 차단합니다. */

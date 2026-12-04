@@ -72,7 +72,7 @@ public record ReservationResponse(
 ```java
 ReservationResponse response = new ReservationResponse(
 	42L, ServiceCategory.MATTRESS, scheduledAt, "서울시 예시 주소",
-	"홍길동", "01012345678", null, ReservationStatus.PENDING,
+	"홍길동", "01012345678", null, ReservationStatus.APPROVED,
 	7L, "김회원", createdAt, updatedAt);
 ```
 

@@ -5,9 +5,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.any;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Optional;
 
@@ -30,6 +32,8 @@ class ReservationServiceNotificationTest {
 	private MemberRepository memberRepository;
 	private NotificationService notificationService;
 	private ReservationService reservationService;
+	private ReservationSlotLockRepository slotLockRepository;
+	private ReservationSlotGuardRepository guardRepository;
 	private Member admin;
 	private Member owner;
 	private Reservation reservation;
@@ -40,12 +44,19 @@ class ReservationServiceNotificationTest {
 		reservationRepository = mock(ReservationRepository.class);
 		memberRepository = mock(MemberRepository.class);
 		notificationService = mock(NotificationService.class);
-		reservationService = new ReservationService(reservationRepository, memberRepository, notificationService, FIXED_CLOCK);
+		slotLockRepository = mock(ReservationSlotLockRepository.class);
+		guardRepository = mock(ReservationSlotGuardRepository.class);
+		reservationService = new ReservationService(reservationRepository, memberRepository, notificationService, FIXED_CLOCK,
+			slotLockRepository, guardRepository);
+		when(guardRepository.lockGuard(1L)).thenReturn(1L);
+		when(slotLockRepository.existsByScheduledDateAndScheduledTime(any(), any())).thenReturn(false);
+		when(reservationRepository.existsByScheduledDateAndScheduledTimeAndStatusInAndIdNot(any(), any(), any(), any())).thenReturn(false);
 		admin = mock(Member.class);
 		owner = mock(Member.class);
 		reservation = mock(Reservation.class);
 		when(admin.getRole()).thenReturn(Role.ADMIN);
 		when(memberRepository.findById(1L)).thenReturn(Optional.of(admin));
+		when(reservationRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(reservation));
 		when(reservationRepository.findById(2L)).thenReturn(Optional.of(reservation));
 		when(reservation.getMember()).thenReturn(owner);
 		when(reservation.getStatus()).thenReturn(ReservationStatus.PENDING);
@@ -55,11 +66,23 @@ class ReservationServiceNotificationTest {
 	@Test
 	void approvalCreatesNotificationForReservationOwner() {
 		reservationService.updateStatusByAdmin(2L, 1L, ReservationStatus.APPROVED);
+		verify(reservationRepository).findByIdForUpdate(2L);
 
 		verify(notificationService).create(owner, reservation, NotificationType.RESERVATION_APPROVED, "예약이 확정되었습니다.");
 	}
 
 	/** 취소 상태의 구버전 값도 동일한 취소 알림으로 정규화합니다. */
+	@Test
+	void memberCancellationLoadsReservationWithWriteLock() {
+		when(owner.getId()).thenReturn(2L);
+		when(reservation.getStatus()).thenReturn(ReservationStatus.APPROVED);
+		when(reservation.getScheduledAt()).thenReturn(LocalDateTime.of(2026, 10, 28, 10, 0));
+
+		reservationService.cancelMyReservation(2L, 2L);
+
+		verify(reservationRepository).findByIdForUpdate(2L);
+	}
+
 	@Test
 	void legacyCancelledStatusCreatesCancellationNotification() {
 		reservationService.updateStatusByAdmin(2L, 1L, ReservationStatus.CANCELED);

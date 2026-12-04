@@ -1,0 +1,152 @@
+package com.cleaner.be.reservation;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.lang.reflect.Field;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+
+import com.cleaner.be.auth.Member;
+import com.cleaner.be.auth.MemberRepository;
+import com.cleaner.be.auth.Role;
+import com.cleaner.be.notification.NotificationRepository;
+import com.cleaner.be.reservation.dto.ReservationCreateRequest;
+
+/** 실제 H2 DB에서 예약·잠금 충돌과 동시 요청 직렬화를 검증합니다. */
+@SpringBootTest
+class ReservationSlotConcurrencyTest {
+	@Autowired private ReservationService service;
+	@Autowired private ReservationRepository reservations;
+	@Autowired private ReservationSlotLockRepository locks;
+	@Autowired private MemberRepository members;
+	@Autowired private NotificationRepository notifications;
+	private Member user;
+	private Member admin;
+	private Member secondAdmin;
+	private final LocalDate date = LocalDate.now().plusDays(4);
+
+	@BeforeEach
+	void setUp() throws Exception {
+		notifications.deleteAll();
+		reservations.deleteAll();
+		locks.deleteAll();
+		members.deleteAll();
+		user = members.save(new Member("slot-user@example.com", "hash", "회원", "01011112222"));
+		admin = new Member("slot-admin@example.com", "hash", "관리자", "01033334444");
+		setRole(admin, Role.ADMIN);
+		admin = members.save(admin);
+		secondAdmin = new Member("slot-admin-two@example.com", "hash", "관리자2", "01044445555");
+		setRole(secondAdmin, Role.ADMIN);
+		secondAdmin = members.save(secondAdmin);
+	}
+
+	@AfterEach
+	void cleanUp() {
+		notifications.deleteAll();
+		reservations.deleteAll();
+		locks.deleteAll();
+		members.deleteAll();
+	}
+
+	@Test
+	void sameDateAndTimeConflictsButDifferentTimeIsAcceptedAndCancelReleasesSlot() {
+		var first = service.createReservation(user.getId(), request(date, LocalTime.of(10, 0)));
+		assertThat(first.status()).isEqualTo(ReservationStatus.APPROVED);
+		assertThatThrownBy(() -> service.createReservation(user.getId(), request(date, LocalTime.of(10, 0))))
+			.isInstanceOf(ReservationDateUnavailableException.class);
+		assertThat(service.createReservation(user.getId(), request(date, LocalTime.of(11, 0))).status())
+			.isEqualTo(ReservationStatus.APPROVED);
+		Reservation reservation = reservations.findById(first.id()).orElseThrow();
+		reservation.updateStatus(ReservationStatus.CANCELED);
+		reservations.saveAndFlush(reservation);
+		assertThat(service.createReservation(user.getId(), request(date, LocalTime.of(10, 0))).status())
+			.isEqualTo(ReservationStatus.APPROVED);
+	}
+
+	@Test
+	void lockAppearsInAvailabilityConflictsWithBookingAndUnlockReopensSlot() {
+		service.lockSlot(admin.getId(), date, LocalTime.of(13, 0));
+		var day = service.getMonthlyAvailability(date.getYear(), date.getMonthValue()).stream()
+			.filter(item -> item.date().equals(date)).findFirst().orElseThrow();
+		var slot = day.slots().stream().filter(item -> item.time().equals(LocalTime.of(13, 0))).findFirst().orElseThrow();
+		assertThat(slot).satisfies(value -> { assertThat(value.locked()).isTrue(); assertThat(value.available()).isFalse(); });
+		assertThatThrownBy(() -> service.createReservation(user.getId(), request(date, LocalTime.of(13, 0))))
+			.isInstanceOf(ReservationDateUnavailableException.class);
+		service.unlockSlot(admin.getId(), date, LocalTime.of(13, 0));
+		assertThat(service.createReservation(user.getId(), request(date, LocalTime.of(13, 0))).status())
+			.isEqualTo(ReservationStatus.APPROVED);
+	}
+
+	@Test
+	void concurrentBookingRequestsCreateOnlyOneReservationAndAdminsReceiveNotification() throws Exception {
+		var pool = Executors.newFixedThreadPool(2);
+		try {
+			Callable<Boolean> request = () -> {
+				try { service.createReservation(user.getId(), request(date, LocalTime.of(14, 0))); return true; }
+				catch (ReservationDateUnavailableException exception) { return false; }
+			};
+		var results = pool.invokeAll(java.util.List.of(request, request));
+		assertThat(results.stream().filter(future -> {
+			try { return future.get(); } catch (Exception exception) { throw new RuntimeException(exception); }
+		})).hasSize(1);
+		assertThat(reservations.count()).isEqualTo(1);
+		var createdNotifications = notifications.findAll();
+		assertThat(createdNotifications).hasSize(3);
+		assertThat(createdNotifications.stream().filter(notification -> notification.getMember().getId().equals(user.getId())))
+			.hasSize(1);
+		var adminNotifications = createdNotifications.stream()
+			.filter(notification -> notification.getMember().getId().equals(admin.getId())
+				|| notification.getMember().getId().equals(secondAdmin.getId())).toList();
+		assertThat(adminNotifications).hasSize(2);
+		assertThat(adminNotifications).allSatisfy(notification -> assertThat(notification.getMessage()).contains("자동 확정"));
+		} finally { pool.shutdownNow(); }
+	}
+
+	@Test
+	void concurrentBookingAndLockCannotOccupyTheSameSlot() throws Exception {
+		var pool = Executors.newFixedThreadPool(2);
+		try {
+			Callable<Boolean> booking = () -> {
+				try { service.createReservation(user.getId(), request(date, LocalTime.of(16, 0))); return true; }
+				catch (ReservationDateUnavailableException exception) { return false; }
+			};
+			Callable<Boolean> locking = () -> {
+				try { service.lockSlot(admin.getId(), date, LocalTime.of(16, 0)); return true; }
+				catch (ReservationSlotConflictException exception) { return false; }
+			};
+			var results = pool.invokeAll(java.util.List.of(booking, locking));
+			assertThat(results.get(0).get() ^ results.get(1).get()).isTrue();
+			assertThat(reservations.existsByScheduledDateAndScheduledTimeAndStatusIn(date, LocalTime.of(16, 0),
+				java.util.List.of(ReservationStatus.PENDING, ReservationStatus.APPROVED))
+				|| locks.existsByScheduledDateAndScheduledTime(date, LocalTime.of(16, 0))).isTrue();
+		} finally { pool.shutdownNow(); }
+	}
+
+	@Test
+	void adminCannotCreateReservationAndCannotLockAnOccupiedSlot() {
+		assertThatThrownBy(() -> service.createReservation(admin.getId(), request(date, LocalTime.of(15, 0))))
+			.isInstanceOf(ReservationAccessDeniedException.class);
+		service.createReservation(user.getId(), request(date, LocalTime.of(15, 0)));
+		assertThatThrownBy(() -> service.lockSlot(admin.getId(), date, LocalTime.of(15, 0)))
+			.isInstanceOf(ReservationSlotConflictException.class);
+	}
+
+	private ReservationCreateRequest request(LocalDate date, LocalTime time) {
+		return new ReservationCreateRequest(ServiceCategory.MATTRESS, date.atTime(time), "주소", "예약자", "01011112222", null);
+	}
+
+	private void setRole(Member member, Role role) throws Exception {
+		Field field = Member.class.getDeclaredField("role");
+		field.setAccessible(true);
+		field.set(member, role);
+	}
+}
