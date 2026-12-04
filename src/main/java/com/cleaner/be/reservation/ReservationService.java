@@ -1,7 +1,8 @@
 package com.cleaner.be.reservation;
 
-import java.time.LocalDate;
 import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Set;
@@ -59,10 +60,10 @@ public class ReservationService {
 		if (member.getRole() != Role.USER) throw new ReservationAccessDeniedException();
 		LocalDate scheduledDate = request.scheduledAt().toLocalDate();
 		LocalTime scheduledTime = request.scheduledAt().toLocalTime();
-		validateNotPastDate(scheduledDate);
 		validateAvailableTime(scheduledTime);
-		validateNotPastTime(scheduledDate, scheduledTime);
+		validateNotPastDateTime(scheduledDate, scheduledTime, LocalDateTime.now(koreaClock));
 		lockSlotOperations();
+		validateNotPastDateTime(scheduledDate, scheduledTime, LocalDateTime.now(koreaClock));
 		if (slotLockRepository.existsByScheduledDateAndScheduledTime(scheduledDate, scheduledTime)
 			|| reservationRepository.existsByScheduledDateAndScheduledTimeAndStatusIn(scheduledDate, scheduledTime, ACTIVE_STATUSES)) {
 			throw new ReservationDateUnavailableException();
@@ -88,9 +89,9 @@ public class ReservationService {
 	public void lockSlot(Long adminId, LocalDate date, LocalTime time) {
 		validateAdmin(findMember(adminId));
 		validateAvailableTime(time);
-		validateNotPastDate(date);
-		validateNotPastTime(date, time);
+		validateNotPastDateTime(date, time, LocalDateTime.now(koreaClock));
 		lockSlotOperations();
+		validateNotPastDateTime(date, time, LocalDateTime.now(koreaClock));
 		if (reservationRepository.existsByScheduledDateAndScheduledTimeAndStatusIn(date, time, ACTIVE_STATUSES)) {
 			throw new ReservationSlotConflictException();
 		}
@@ -112,6 +113,7 @@ public class ReservationService {
 		validateAdmin(findMember(adminId));
 		validateNotPastDate(date);
 		lockSlotOperations();
+		validateNotPastDate(date);
 		if (reservationRepository.existsByScheduledDateAndStatusIn(date, ACTIVE_STATUSES)) {
 			throw new ReservationSlotConflictException();
 		}
@@ -144,6 +146,14 @@ public class ReservationService {
 		}
 	}
 
+	/** 하나의 기준 시각으로 예약 날짜와 시간이 과거인지 함께 확인합니다. */
+	private void validateNotPastDateTime(LocalDate scheduledDate, LocalTime scheduledTime, LocalDateTime now) {
+		if (scheduledDate.isBefore(now.toLocalDate())
+			|| (scheduledDate.equals(now.toLocalDate()) && !scheduledTime.isAfter(now.toLocalTime()))) {
+			throw new ReservationPastDateException();
+		}
+	}
+
 	/** 예외 원인 체인에서 날짜 고유 제약 위반만 찾아 동시 예약 충돌인지 구분합니다. */
 	private boolean isScheduledSlotUniqueConstraintViolation(DataIntegrityViolationException exception) {
 		Throwable cause = exception;
@@ -162,13 +172,6 @@ public class ReservationService {
 		if (!AVAILABLE_TIMES.contains(time)) throw new InvalidReservationTimeException();
 	}
 
-	/** 오늘 예약은 한국 시각 기준 현재 시각 이후만 허용합니다. */
-	private void validateNotPastTime(LocalDate date, LocalTime time) {
-		if (date.equals(LocalDate.now(koreaClock)) && !time.isAfter(LocalTime.now(koreaClock))) {
-			throw new ReservationPastDateException();
-		}
-	}
-
 	/** 단일 DB guard row를 잠가 예약 생성과 관리자 잠금의 검사·저장을 원자 구간으로 묶습니다. */
 	private void lockSlotOperations() {
 		if (guardRepository.lockGuard(1L) == null) throw new IllegalStateException("예약 슬롯 guard가 초기화되지 않았습니다.");
@@ -183,13 +186,14 @@ public class ReservationService {
 			.map(row -> row[0] + "T" + row[1]).collect(java.util.stream.Collectors.toSet());
 		Set<String> lockedSlots = slotLockRepository.findByScheduledDateBetween(firstDate, lastDate).stream()
 			.map(slot -> slot.getScheduledDate() + "T" + slot.getScheduledTime()).collect(java.util.stream.Collectors.toSet());
+		LocalDateTime now = LocalDateTime.now(koreaClock);
 		return firstDate.datesUntil(lastDate.plusDays(1))
 			.map(date -> {
 				List<ReservationTimeSlotResponse> slots = AVAILABLE_TIMES.stream().map(time -> {
 					String key = date + "T" + time;
 					boolean reserved = occupiedSlots.contains(key);
 					boolean locked = lockedSlots.contains(key);
-					boolean future = date.isAfter(LocalDate.now(koreaClock)) || time.isAfter(LocalTime.now(koreaClock));
+					boolean future = date.atTime(time).isAfter(now);
 					return new ReservationTimeSlotResponse(time, !reserved && !locked && future, locked, reserved);
 				}).toList();
 				return new ReservationAvailabilityResponse(date, slots.stream().anyMatch(ReservationTimeSlotResponse::available), slots);
@@ -206,7 +210,7 @@ public class ReservationService {
 	/** 회원은 본인 예약 중 진행 전인 예약만 취소할 수 있습니다. */
 	@Transactional
 	public ReservationResponse cancelMyReservation(Long reservationId, Long memberId) {
-		Reservation reservation = findReservation(reservationId);
+		Reservation reservation = findReservationForUpdate(reservationId);
 		if (!reservation.getMember().getId().equals(memberId)) throw new ReservationAccessDeniedException();
 		if (!ACTIVE_STATUSES.contains(reservation.getStatus())
 			|| !reservation.getScheduledAt().isAfter(java.time.LocalDateTime.now(koreaClock))) {
@@ -245,7 +249,7 @@ public class ReservationService {
 		if (status == ReservationStatus.CANCELLED || status == ReservationStatus.CANCELED) {
 			throw new ReservationCancellationNotAllowedException("예약 취소는 일반 회원이 본인 예약에서 진행해야 합니다.");
 		}
-		Reservation reservation = findReservation(reservationId);
+		Reservation reservation = findReservationForUpdate(reservationId);
 		ReservationStatus previousStatus = reservation.getStatus();
 		if (previousStatus == ReservationStatus.COMPLETED && status != ReservationStatus.COMPLETED) {
 			throw new ReservationStatusChangeNotAllowedException();
@@ -314,6 +318,11 @@ public class ReservationService {
 	/** 존재하지 않는 예약 ID를 예약 전용 예외로 변환해 호출자가 원인을 구분하게 합니다. */
 	private Reservation findReservation(Long reservationId) {
 		return reservationRepository.findById(reservationId).orElseThrow(ReservationNotFoundException::new);
+	}
+
+	/** 상태를 확인한 뒤 변경하는 동안 예약 행이 다른 요청에 의해 변경되지 않도록 잠급니다. */
+	private Reservation findReservationForUpdate(Long reservationId) {
+		return reservationRepository.findByIdForUpdate(reservationId).orElseThrow(ReservationNotFoundException::new);
 	}
 
 	/** ADMIN 역할이 아닌 회원의 처리 요청을 거부해 URL 보안 설정 외에도 도메인 규칙을 유지합니다. */

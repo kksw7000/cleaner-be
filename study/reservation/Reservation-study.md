@@ -78,6 +78,7 @@ public class Reservation extends BaseTimeEntity {
 		this.contactPhone = contactPhone;
 		this.requestNote = requestNote;
 		this.member = member;
+		this.status = ReservationStatus.APPROVED;
 	}
 
 	public Long getId() { return id; }
@@ -112,10 +113,10 @@ public class Reservation extends BaseTimeEntity {
 - `scheduledDate`는 `scheduledAt`에서 파생한 날짜 전용 컬럼으로, 날짜 기준 중복 예약을 확인하고 달력 가용성을 조회하는 데 사용됩니다.
 - `address`, `contactName`, `contactPhone`은 각각 방문 주소, 연락 이름, 전화번호 문자열 컬럼이며 null 불가와 길이 제한이 있습니다.
 - `requestNote`는 선택 입력이고 DB `TEXT` 컬럼 정의를 사용합니다.
-- `status`는 문자열 enum이며 기본값은 `PENDING`, null 불가입니다.
+- `status`는 문자열 enum이며 필드 초기값은 `PENDING`이고 null 불가입니다. 공개 예약 생성자는 이를 `APPROVED`로 덮어써 신규 예약을 자동 승인합니다.
 - `member`는 필수 `ManyToOne` 회원 관계입니다. `LAZY`는 실제 필요 시 연관 객체를 조회하도록 하는 fetch 설정입니다.
 - `protected Reservation()`은 JPA가 엔티티를 복원할 때 사용할 생성자입니다.
-- 공개 생성자는 모든 예약 필드를 인자로 받아 저장하며, 예약 날짜도 예약 시각에서 계산해 함께 보관하고 상태는 기본 초기값을 유지합니다.
+- 공개 생성자는 모든 예약 필드를 인자로 받아 저장하며, 예약 날짜도 예약 시각에서 계산해 함께 보관하고 상태를 `APPROVED`로 설정합니다. 필드 초기값 `PENDING`은 그대로 선언되어 있지만 신규 예약 생성 경로에서는 사용되지 않습니다.
 - getter들은 ID, 예약 입력, 예약 날짜, 상태, 회원 연관을 반환합니다. 입력을 받지 않고 예외를 직접 던지지 않습니다.
 - `updateStatus`는 새 상태를 받아 `status`에 대입하며 반환값은 없습니다. 상태 전이 제한 로직은 없습니다.
 

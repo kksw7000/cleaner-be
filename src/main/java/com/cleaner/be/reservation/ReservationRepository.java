@@ -8,10 +8,13 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+
+import jakarta.persistence.LockModeType;
 
 /** 예약의 저장과 회원별·관리자용 조회를 제공하며, 응답에 필요한 회원 정보를 함께 읽습니다. */
 public interface ReservationRepository extends JpaRepository<Reservation, Long> {
@@ -27,7 +30,13 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
 	/** 선택한 실제 상태에 해당하는 예약만 페이지 단위로 조회합니다. */
 	@EntityGraph(attributePaths = "member")
 	Page<Reservation> findByStatusOrderByCreatedAtDesc(ReservationStatus status, Pageable pageable);
+	@EntityGraph(attributePaths = "member")
 	Page<Reservation> findByStatusInOrderByCreatedAtDesc(Collection<ReservationStatus> statuses, Pageable pageable);
+
+	/** 상태 변경 경쟁을 막기 위해 예약 행을 쓰기 잠금으로 조회합니다. */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select r from Reservation r where r.id = :id")
+	java.util.Optional<Reservation> findByIdForUpdate(@Param("id") Long id);
 
 	/** 대시보드에서 예약 상태별 건수를 그룹 집계합니다. */
 	@Query("select r.status, count(r) from Reservation r group by r.status")

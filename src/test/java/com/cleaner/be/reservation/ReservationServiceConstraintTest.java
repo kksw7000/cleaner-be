@@ -1,14 +1,19 @@
 package com.cleaner.be.reservation;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.Optional;
 
@@ -70,6 +75,41 @@ class ReservationServiceConstraintTest {
 
 		assertThatThrownBy(this::createReservation)
 			.isSameAs(databaseException);
+	}
+
+	@Test
+	void reservationIsRevalidatedAfterWaitingForGuard() {
+		Clock advancingClock = mock(Clock.class);
+		when(advancingClock.getZone()).thenReturn(ZoneId.of("Asia/Seoul"));
+		when(advancingClock.instant()).thenReturn(
+			Instant.parse("2026-10-26T00:00:00Z"), Instant.parse("2026-10-27T00:00:00Z"));
+		reservationService = new ReservationService(reservationRepository, memberRepository, notificationService,
+			advancingClock, slotLockRepository, guardRepository);
+
+		assertThatThrownBy(() -> reservationService.createReservation(1L, new ReservationCreateRequest(
+			ServiceCategory.MATTRESS, LocalDate.of(2026, 10, 26).atTime(LocalTime.of(10, 0)),
+			"주소", "예약자", "01012345678", null)))
+			.isInstanceOf(ReservationPastDateException.class);
+
+		verify(reservationRepository, never()).saveAndFlush(any(Reservation.class));
+	}
+
+	@Test
+	void monthlyAvailabilityComparesEachSlotAgainstOneFullCurrentDateTime() {
+		when(reservationRepository.findOccupiedSlotsBetween(any(), any(), any())).thenReturn(java.util.List.of());
+		when(slotLockRepository.findByScheduledDateBetween(any(), any())).thenReturn(java.util.List.of());
+
+		var availability = reservationService.getMonthlyAvailability(2026, 10);
+		var yesterdayMorning = availability.stream().filter(day -> day.date().equals(LocalDate.of(2026, 10, 25)))
+			.flatMap(day -> day.slots().stream()).filter(slot -> slot.time().equals(LocalTime.of(16, 0))).findFirst().orElseThrow();
+		var todayFuture = availability.stream().filter(day -> day.date().equals(LocalDate.of(2026, 10, 26)))
+			.flatMap(day -> day.slots().stream()).filter(slot -> slot.time().equals(LocalTime.of(10, 0))).findFirst().orElseThrow();
+		var tomorrowMorning = availability.stream().filter(day -> day.date().equals(LocalDate.of(2026, 10, 27)))
+			.flatMap(day -> day.slots().stream()).filter(slot -> slot.time().equals(LocalTime.of(8, 0))).findFirst().orElseThrow();
+
+		assertThat(yesterdayMorning.available()).isFalse();
+		assertThat(todayFuture.available()).isTrue();
+		assertThat(tomorrowMorning.available()).isTrue();
 	}
 
 	/** 유효한 요청으로 실제 예약 생성 경로의 저장 예외 변환을 실행합니다. */

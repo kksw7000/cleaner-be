@@ -1,6 +1,7 @@
 package com.cleaner.be.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -36,5 +37,17 @@ class ServiceCatalogServiceTest {
 
 		catalogService.delete(saved.id());
 		assertThat(catalogService.list(null)).isEmpty();
+	}
+
+	@Test
+	void missingServiceErrorsHaveAResponseSafeMessage() {
+		assertThatThrownBy(() -> catalogService.update(-1L,
+			new ServiceRequest("서비스", ServiceCategory.MATTRESS, "설명", 1000, "image")))
+			.isInstanceOf(ServiceNotFoundException.class)
+			.hasMessage("서비스를 찾을 수 없습니다.");
+
+		assertThatThrownBy(() -> catalogService.delete(-1L))
+			.isInstanceOf(ServiceNotFoundException.class)
+			.hasMessage("서비스를 찾을 수 없습니다.");
 	}
 }

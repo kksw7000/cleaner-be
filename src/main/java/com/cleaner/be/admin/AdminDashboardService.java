@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.cleaner.be.auth.MemberRepository;
@@ -39,7 +40,7 @@ public class AdminDashboardService {
 	}
 
 	/** 누적 집계를 유지하면서 한국 날짜 기준 선택 기간의 신규 생성 추이를 함께 반환합니다. */
-	@Transactional(readOnly = true)
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 	public AdminDashboardResponse getDashboard(DashboardPeriod period) {
 		Map<ReservationStatus, Long> allStatusCounts = emptyStatusCounts();
 		mergeStatusCounts(allStatusCounts, reservationRepository.countByStatusGrouped());
