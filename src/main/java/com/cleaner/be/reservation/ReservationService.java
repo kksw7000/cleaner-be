@@ -315,7 +315,7 @@ public class ReservationService {
 	private String messageFor(ReservationStatus status) {
 		return switch (status) {
 			case PENDING -> "예약 요청이 접수되었습니다.";
-			case APPROVED -> "예약이 확정되었습니다.";
+			case APPROVED -> "예약이 완료되었습니다.";
 			case REJECTED -> "예약이 거절되었습니다.";
 			case CANCELLED, CANCELED -> "예약이 취소되었습니다.";
 			case COMPLETED -> "예약이 완료되었습니다.";
