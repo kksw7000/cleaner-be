@@ -6,11 +6,13 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.any;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -22,6 +24,7 @@ import com.cleaner.be.auth.MemberRepository;
 import com.cleaner.be.auth.Role;
 import com.cleaner.be.notification.NotificationService;
 import com.cleaner.be.notification.NotificationType;
+import com.cleaner.be.reservation.dto.ReservationResponse;
 
 /** 예약 이벤트가 실제 상태 변경·삭제와 같은 트랜잭션 흐름에서 회원 알림을 만드는지 확인합니다. */
 class ReservationServiceNotificationTest {
@@ -58,8 +61,23 @@ class ReservationServiceNotificationTest {
 		when(memberRepository.findById(1L)).thenReturn(Optional.of(admin));
 		when(reservationRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(reservation));
 		when(reservationRepository.findById(2L)).thenReturn(Optional.of(reservation));
+		when(reservationRepository.findByIdWithMember(2L)).thenReturn(Optional.of(reservation));
 		when(reservation.getMember()).thenReturn(owner);
+		when(reservation.getId()).thenReturn(2L);
 		when(reservation.getStatus()).thenReturn(ReservationStatus.PENDING);
+		when(owner.getId()).thenReturn(3L);
+		when(owner.getName()).thenReturn("예약자");
+	}
+
+	/** 관리자는 예약 ID로 상세 응답을 조회하고, 예약자 정보도 응답에 포함합니다. */
+	@Test
+	void adminCanReadReservationDetails() {
+		ReservationResponse response = reservationService.getReservationByAdmin(2L, 1L);
+
+		assertEquals(2L, response.id());
+		assertEquals(3L, response.memberId());
+		assertEquals("예약자", response.memberName());
+		verify(reservationRepository).findByIdWithMember(2L);
 	}
 
 	/** 예약을 승인하면 예약자에게 승인 알림을 만듭니다. */
@@ -68,7 +86,7 @@ class ReservationServiceNotificationTest {
 		reservationService.updateStatusByAdmin(2L, 1L, ReservationStatus.APPROVED);
 		verify(reservationRepository).findByIdForUpdate(2L);
 
-		verify(notificationService).create(owner, reservation, NotificationType.RESERVATION_APPROVED, "예약이 확정되었습니다.");
+		verify(notificationService).create(owner, reservation, NotificationType.RESERVATION_APPROVED, "예약이 완료되었습니다.");
 	}
 
 	/** 취소 상태의 구버전 값도 동일한 취소 알림으로 정규화합니다. */
@@ -81,6 +99,23 @@ class ReservationServiceNotificationTest {
 		reservationService.cancelMyReservation(2L, 2L);
 
 		verify(reservationRepository).findByIdForUpdate(2L);
+	}
+
+	/** 회원 예약 취소 시 예약자와 모든 관리자에게 취소 알림을 생성합니다. */
+	@Test
+	void memberCancellationNotifiesAdministrators() {
+		Member secondAdmin = mock(Member.class);
+		when(owner.getId()).thenReturn(2L);
+		when(reservation.getStatus()).thenReturn(ReservationStatus.APPROVED);
+		when(reservation.getScheduledAt()).thenReturn(LocalDateTime.of(2026, 10, 28, 10, 0));
+		when(memberRepository.findAllByRole(Role.ADMIN)).thenReturn(List.of(admin, secondAdmin));
+
+		reservationService.cancelMyReservation(2L, 2L);
+
+		InOrder order = inOrder(notificationService);
+		order.verify(notificationService).create(owner, reservation, NotificationType.RESERVATION_CANCELLED, "예약이 취소되었습니다.");
+		order.verify(notificationService).create(admin, reservation, NotificationType.RESERVATION_CANCELLED, "예약자가 예약을 취소했습니다.");
+		order.verify(notificationService).create(secondAdmin, reservation, NotificationType.RESERVATION_CANCELLED, "예약자가 예약을 취소했습니다.");
 	}
 
 	@Test

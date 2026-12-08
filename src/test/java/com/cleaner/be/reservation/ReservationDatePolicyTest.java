@@ -65,7 +65,7 @@ class ReservationDatePolicyTest {
 
 		org.assertj.core.api.Assertions.assertThat(response.status()).isEqualTo(ReservationStatus.APPROVED);
 		verify(notificationService).create(any(Member.class), any(Reservation.class), eq(NotificationType.RESERVATION_APPROVED),
-			eq("예약이 자동 확정되었습니다."));
+			eq("예약이 완료되었습니다."));
 	}
 
 	/** 오늘 현재 시각과 같거나 지난 시간, 지원하지 않는 시간은 차단합니다. */

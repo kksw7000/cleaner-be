@@ -46,7 +46,7 @@ class NotificationServiceTest {
 	@Test
 	void homeReturnsThreeNewestAndAllUnreadCount() {
 		List<Notification> newest = List.of(
-			notification(NotificationType.RESERVATION_APPROVED, "예약이 확정되었습니다.", null),
+			notification(NotificationType.RESERVATION_APPROVED, "예약이 완료되었습니다.", null),
 			notification(NotificationType.RESERVATION_CANCELLED, "예약이 취소되었습니다.", FIXED_CLOCK.instant().atZone(FIXED_CLOCK.getZone()).toLocalDateTime()),
 			notification(NotificationType.RESERVATION_RECEIVED, "예약 요청이 접수되었습니다.", null));
 		when(notificationRepository.findTop3ByMemberIdOrderByCreatedAtDescIdDesc(7L)).thenReturn(newest);
@@ -83,7 +83,7 @@ class NotificationServiceTest {
 	/** 소유 회원 ID까지 일치할 때에만 해당 알림을 읽음 처리합니다. */
 	@Test
 	void markAsReadUsesMemberOwnedNotificationAndKeepsFirstReadTime() {
-		Notification notification = notification(NotificationType.RESERVATION_APPROVED, "예약이 확정되었습니다.", null);
+		Notification notification = notification(NotificationType.RESERVATION_APPROVED, "예약이 완료되었습니다.", null);
 		when(notificationRepository.findByIdAndMemberId(9L, 7L)).thenReturn(Optional.of(notification));
 
 		var response = notificationService.markAsRead(7L, 9L);

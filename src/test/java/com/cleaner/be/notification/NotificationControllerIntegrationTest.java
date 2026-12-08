@@ -146,10 +146,10 @@ class NotificationControllerIntegrationTest {
 			.andExpect(request().asyncStarted())
 			.andReturn();
 
-		notificationService.create(member, null, NotificationType.RESERVATION_APPROVED, "예약이 확정되었습니다.");
+		notificationService.create(member, null, NotificationType.RESERVATION_APPROVED, "예약이 완료되었습니다.");
 		notificationStreamService.closeAll();
 
 		String eventStream = stream.getResponse().getContentAsString(StandardCharsets.UTF_8);
-		assertThat(eventStream).contains("event:notification", "예약이 확정되었습니다.");
+		assertThat(eventStream).contains("event:notification", "예약이 완료되었습니다.");
 	}
 }

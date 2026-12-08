@@ -19,6 +19,8 @@ import com.cleaner.be.auth.Member;
 import com.cleaner.be.auth.MemberRepository;
 import com.cleaner.be.auth.Role;
 import com.cleaner.be.notification.NotificationRepository;
+import com.cleaner.be.notification.NotificationService;
+import com.cleaner.be.notification.NotificationType;
 import com.cleaner.be.reservation.dto.ReservationCreateRequest;
 
 /** 실제 H2 DB에서 예약·잠금 충돌과 동시 요청 직렬화를 검증합니다. */
@@ -29,6 +31,7 @@ class ReservationSlotConcurrencyTest {
 	@Autowired private ReservationSlotLockRepository locks;
 	@Autowired private MemberRepository members;
 	@Autowired private NotificationRepository notifications;
+	@Autowired private NotificationService notificationService;
 	private Member user;
 	private Member admin;
 	private Member secondAdmin;
@@ -109,6 +112,26 @@ class ReservationSlotConcurrencyTest {
 		assertThat(adminNotifications).hasSize(2);
 		assertThat(adminNotifications).allSatisfy(notification -> assertThat(notification.getMessage()).contains("자동 확정"));
 		} finally { pool.shutdownNow(); }
+	}
+
+	/** 회원 취소 뒤 실제 DB의 관리자 알림 목록과 미읽음 개수가 모두 갱신되는지 확인합니다. */
+	@Test
+	void memberCancellationPersistsUnreadNotificationsForAllAdmins() {
+		var reservation = service.createReservation(user.getId(), request(date, LocalTime.of(8, 0)));
+		notifications.deleteAll();
+
+		service.cancelMyReservation(reservation.id(), user.getId());
+
+		for (Member recipient : java.util.List.of(admin, secondAdmin)) {
+			var home = notificationService.getHomeNotifications(recipient.getId());
+			assertThat(home.unreadCount()).isEqualTo(1);
+			assertThat(home.notifications()).singleElement().satisfies(notification -> {
+				assertThat(notification.type()).isEqualTo(NotificationType.RESERVATION_CANCELLED);
+				assertThat(notification.message()).isEqualTo("예약자가 예약을 취소했습니다.");
+				assertThat(notification.reservationId()).isEqualTo(reservation.id());
+				assertThat(notification.readAt()).isNull();
+			});
+		}
 	}
 
 	@Test

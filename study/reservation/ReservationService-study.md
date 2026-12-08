@@ -226,3 +226,7 @@ Controller가 인증된 ID와 `@Valid` 검증 요청을 전달하는 형태입�
 ## 12. 관리자 예약 상태 흐름
 
 현재 예약 생성자는 `APPROVED`로 저장하므로 관리자 예약 목록에서는 `예약 완료`로 표시합니다. 관리자는 진행 중 예약을 `REJECTED`(거절) 또는 `COMPLETED`(청소 완료)로 바꿀 수 있습니다. `COMPLETED` 예약의 상태를 다시 변경하는 요청은 `ReservationStatusChangeNotAllowedException`을 발생시키며 HTTP 409로 반환합니다. 화면에는 삭제만 남고, 삭제 API는 이 제한과 별도로 동작합니다.
+
+## 13. 회원 취소 시 관리자 알림
+
+회원이 본인 예약을 취소하면 `cancelMyReservation`은 먼저 예약자에게 `RESERVATION_CANCELLED` 알림을 생성하고, `MemberRepository.findAllByRole(Role.ADMIN)`으로 찾은 각 관리자에게도 같은 이벤트 유형으로 "예약자가 예약을 취소했습니다." 알림을 생성합니다. 알림은 예약 상태 변경과 같은 트랜잭션에서 저장되므로 커밋 이후 관리자 알림 배지와 SSE에 반영됩니다.

@@ -57,7 +57,7 @@ SSE는 HTTP 연결을 열어 둔 채 서버에서 클라이언트 방향으로 �
 ```text
 event:notification
 id:123
-data:{"id":123,"type":"RESERVATION_APPROVED","message":"예약이 확정되었습니다."}
+data:{"id":123,"type":"RESERVATION_APPROVED","message":"예약이 완료되었습니다."}
 ```
 
 데이터 줄은 실제 직렬화된 `NotificationResponse` 내용에 따라 달라집니다. 실제 Access Token을 URL에 전달하지 말고 Authorization 헤더가 가능한 fetch 기반 스트리밍을 사용합니다.

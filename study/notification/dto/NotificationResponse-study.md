@@ -52,7 +52,7 @@ DTO는 계층 간 전달할 데이터 형태를 제한합니다. `record`는 불
 
 ```java
 new NotificationResponse(12L, NotificationType.RESERVATION_APPROVED,
-	"예약이 확정되었습니다.", 44L, createdAt, null);
+	"예약이 완료되었습니다.", 44L, createdAt, null);
 ```
 
 아직 읽지 않은 예약 확정 알림을 나타내는 예시입니다.
