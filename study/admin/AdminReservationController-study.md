@@ -121,3 +121,9 @@ public class AdminReservationController {
 ## 9. 요약
 
 이 Controller는 관리자 예약 요청의 라우팅, 입력 검증, 인증 ID 전달을 담당합니다. 실제 예약 권한·상태 변경 규칙은 ReservationService에서 처리되며, URL 접근도 SecurityConfig에서 ADMIN으로 제한됩니다.
+
+## 10. 예약 단건 상세 조회
+
+관리자 상세 화면은 `GET /admin/reservations/{id}`를 호출합니다. `getReservation`은 인증 principal의 관리자 ID와 경로의 예약 ID를 `ReservationService.getReservationByAdmin`에 전달합니다. 서비스는 ADMIN 역할을 재검증한 뒤 `findByIdWithMember`로 예약자 정보를 함께 조회하고 `ReservationResponse`로 변환합니다. ID가 없으면 `ReservationNotFoundException`이 발생해 기존 전역 예외 처리에서 404로 응답합니다.
+
+프론트엔드는 `/admin/reservations/:id` 라우트에서 이 응답을 사용해 서비스, 방문 일정, 주소, 요청 사항, 예약자 연락처, 신청 이력을 보여줍니다. 이 API가 있어 목록에서 이동한 경우뿐 아니라 주소를 새로고침하거나 직접 진입한 경우에도 같은 상세 정보를 조회할 수 있습니다.

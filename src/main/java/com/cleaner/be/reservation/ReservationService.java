@@ -71,9 +71,9 @@ public class ReservationService {
 		try {
 			Reservation reservation = reservationRepository.saveAndFlush(new Reservation(request.serviceCategory(), request.scheduledAt(),
 				request.address().trim(), request.contactName().trim(), request.contactPhone().trim(), normalizeNote(request.requestNote()), member));
-			notificationService.create(member, reservation, NotificationType.RESERVATION_APPROVED, "예약이 자동 확정되었습니다.");
+			notificationService.create(member, reservation, NotificationType.RESERVATION_APPROVED, "예약이 완료되었습니다.");
 			memberRepository.findAllByRole(Role.ADMIN).forEach(admin -> notificationService.create(admin, reservation,
-				NotificationType.RESERVATION_RECEIVED, "새 예약이 자동 확정되었습니다."));
+				NotificationType.RESERVATION_RECEIVED, "새 예약이 등록되었습니다."));
 			return toResponse(reservation);
 		} catch (DataIntegrityViolationException exception) {
 			// 날짜 고유 제약 위반만 예약 충돌로 바꾸고, 회원 FK 등 다른 데이터 오류는 원래 원인을 유지합니다.
@@ -218,6 +218,9 @@ public class ReservationService {
 		}
 		reservation.updateStatus(ReservationStatus.CANCELLED);
 		notificationService.create(reservation.getMember(), reservation, NotificationType.RESERVATION_CANCELLED, "예약이 취소되었습니다.");
+		// 취소 사실을 관리자도 바로 확인하도록 예약 상태와 같은 트랜잭션에서 전체 관리자에게 알립니다.
+		memberRepository.findAllByRole(Role.ADMIN).forEach(admin -> notificationService.create(admin, reservation,
+			NotificationType.RESERVATION_CANCELLED, "예약자가 예약을 취소했습니다."));
 		return toResponse(reservation);
 	}
 
@@ -239,6 +242,15 @@ public class ReservationService {
 				: reservationRepository.findByStatusOrderByCreatedAtDesc(status, pageRequest);
 		return new ReservationPageResponse(reservations.map(this::toResponse).getContent(), reservations.getNumber(),
 			reservations.getSize(), reservations.getTotalElements(), reservations.getTotalPages(), reservations.isFirst(), reservations.isLast());
+	}
+
+	/** 관리자가 예약 단건을 조회하도록 권한과 존재 여부를 확인한 뒤 상세 DTO로 변환합니다. */
+	@Transactional(readOnly = true)
+	public ReservationResponse getReservationByAdmin(Long reservationId, Long adminId) {
+		validateAdmin(findMember(adminId));
+		Reservation reservation = reservationRepository.findByIdWithMember(reservationId)
+			.orElseThrow(ReservationNotFoundException::new);
+		return toResponse(reservation);
 	}
 
 	/** 관리자 권한을 확인한 뒤 예약 상태만 변경해 회원이 승인·완료 처리를 임의로 수행하지 못하게 합니다. */

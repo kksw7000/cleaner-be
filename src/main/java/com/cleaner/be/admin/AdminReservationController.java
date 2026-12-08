@@ -55,6 +55,12 @@ public class AdminReservationController {
 		return reservationService.getReservationsByAdmin(currentMemberId(), page, size, status);
 	}
 
+	/** 관리자 상세 페이지에 예약 단건 정보를 제공하고, 권한 검증은 예약 서비스에 위임합니다. */
+	@GetMapping("/{id}")
+	public ReservationResponse getReservation(@PathVariable Long id) {
+		return reservationService.getReservationByAdmin(id, currentMemberId());
+	}
+
 	/** 관리자 요청의 상태 값을 특정 예약에 반영하고, 변경 후 예약 정보를 반환합니다. */
 	@PatchMapping("/{id}/status")
 	public ReservationResponse updateStatus(@PathVariable Long id,

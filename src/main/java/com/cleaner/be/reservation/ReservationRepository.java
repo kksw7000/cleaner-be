@@ -27,6 +27,11 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
 	@EntityGraph(attributePaths = "member")
 	Page<Reservation> findAllByOrderByCreatedAtDesc(Pageable pageable);
 
+	/** 관리자 상세 응답에 필요한 예약자 정보를 함께 가져와 지연 조회를 방지합니다. */
+	@EntityGraph(attributePaths = "member")
+	@Query("select r from Reservation r where r.id = :id")
+	java.util.Optional<Reservation> findByIdWithMember(@Param("id") Long id);
+
 	/** 선택한 실제 상태에 해당하는 예약만 페이지 단위로 조회합니다. */
 	@EntityGraph(attributePaths = "member")
 	Page<Reservation> findByStatusOrderByCreatedAtDesc(ReservationStatus status, Pageable pageable);
