@@ -16,9 +16,10 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
-import com.cleaner.be.auth.JwtTokenProvider;
+import com.cleaner.be.auth.IssuedTokens;
 import com.cleaner.be.auth.Member;
 import com.cleaner.be.auth.MemberRepository;
+import com.cleaner.be.auth.RefreshTokenService;
 
 /** 관리자 URL은 인증 유무와 USER 역할을 각각 401·403으로 구분하는지 확인합니다. */
 @SpringBootTest
@@ -33,7 +34,7 @@ class AdminAuthorizationTest {
 	private MemberRepository memberRepository;
 
 	@Autowired
-	private JwtTokenProvider jwtTokenProvider;
+	private RefreshTokenService refreshTokenService;
 
 	/** 실제 Spring Security 체인을 적용한 MockMvc를 준비해 URL 권한 규칙을 검증합니다. */
 	@BeforeEach
@@ -53,7 +54,7 @@ class AdminAuthorizationTest {
 	@Test
 	void userCannotAccessAdminBoards() throws Exception {
 		Member user = memberRepository.save(new Member("user@example.com", "encoded-password", "user", "01012345678"));
-		String accessToken = jwtTokenProvider.createAccessToken(user);
+		String accessToken = refreshTokenService.issueTokens(user).accessTokenResponse().accessToken();
 
 		mockMvc.perform(get("/admin/boards").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
 			.andExpect(status().isForbidden());
@@ -66,11 +67,23 @@ class AdminAuthorizationTest {
 			.andExpect(status().isUnauthorized());
 	}
 
+	/** 로그아웃 처리로 폐기된 Access Token은 보호 API에서 401로 거부됩니다. */
+	@Test
+	void revokedAccessTokenCannotAccessProtectedApi() throws Exception {
+		Member user = memberRepository.save(new Member("revoked-access@example.com", "encoded-password", "user", "01012345678"));
+		IssuedTokens tokens = refreshTokenService.issueTokens(user);
+		refreshTokenService.revoke(tokens.refreshToken());
+
+		mockMvc.perform(get("/admin/boards")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.accessTokenResponse().accessToken()))
+			.andExpect(status().isUnauthorized());
+	}
+
 	/** 일반 회원이 새 대시보드와 서비스 관리 API에 접근하면 모두 403으로 거부되는지 확인합니다. */
 	@Test
 	void userCannotAccessDashboardOrManageServices() throws Exception {
 		Member user = memberRepository.save(new Member("regular@example.com", "encoded-password", "regular", "01012345678"));
-		String accessToken = jwtTokenProvider.createAccessToken(user);
+		String accessToken = refreshTokenService.issueTokens(user).accessTokenResponse().accessToken();
 		mockMvc.perform(get("/admin/dashboard").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
 			.andExpect(status().isForbidden());
 		mockMvc.perform(post("/admin/services").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
@@ -87,7 +100,7 @@ class AdminAuthorizationTest {
 		role.setAccessible(true);
 		role.set(admin, com.cleaner.be.auth.Role.ADMIN);
 		memberRepository.saveAndFlush(admin);
-		String accessToken = jwtTokenProvider.createAccessToken(admin);
+		String accessToken = refreshTokenService.issueTokens(admin).accessTokenResponse().accessToken();
 		String date = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).plusDays(5).toString();
 		mockMvc.perform(post("/api/reservations").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
 				.contentType(MediaType.APPLICATION_JSON)
@@ -101,7 +114,7 @@ class AdminAuthorizationTest {
 		mockMvc.perform(get("/admin/reservations/slots").param("year", "2026").param("month", "12"))
 			.andExpect(status().isUnauthorized());
 		Member user = memberRepository.save(new Member("slot-user-auth@example.com", "encoded-password", "user", "01077778888"));
-		String accessToken = jwtTokenProvider.createAccessToken(user);
+		String accessToken = refreshTokenService.issueTokens(user).accessTokenResponse().accessToken();
 		mockMvc.perform(post("/admin/reservations/slots").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
 				.contentType(MediaType.APPLICATION_JSON).content("{\"date\":\"2026-12-20\",\"time\":\"10:00:00\"}"))
 			.andExpect(status().isForbidden());

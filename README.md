@@ -63,3 +63,9 @@ bash
 ./gradlew clean build
 java -jar build/libs/be-0.0.1-SNAPSHOT.jar
 ```
+
+## Refresh Token 보안
+
+로그인과 OAuth 로그인은 Refresh Token 세션을 데이터베이스에 저장합니다. 갱신 요청은 세션의 현재 토큰만 한 번 사용할 수 있으며, 이전 토큰 재사용이 감지되면 해당 로그인 세션을 폐기합니다. Access Token도 같은 세션에 연결되어 로그아웃이나 재사용 감지 후 서버에서 거부됩니다. Flyway가 `refresh_token_sessions` 테이블을 자동 생성합니다.
+
+쿠키 인증을 사용하는 갱신·로그아웃 요청에는 설정된 `CORS_ALLOWED_ORIGINS`와 일치하는 `Origin` 헤더가 필요합니다. 이 기능 배포 후에는 서버 세션 기록이 없는 기존 토큰을 더 이상 사용할 수 없으므로, 기존 로그인 사용자는 다시 로그인해야 합니다.

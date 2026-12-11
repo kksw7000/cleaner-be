@@ -1,6 +1,8 @@
 package com.cleaner.be.auth;
 
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
@@ -8,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -23,17 +26,18 @@ class AuthControllerSessionTest {
 	@Test
 	void loginReturnsJwtTokensInsteadOfCreatingASession() throws Exception {
 		AuthService authService = mock(AuthService.class);
+		RefreshTokenService refreshTokenService = mock(RefreshTokenService.class);
 		JwtTokenProvider tokenProvider = mock(JwtTokenProvider.class);
 		Member member = mock(Member.class);
 		TokenResponse tokens = new TokenResponse("access", "Bearer", 1800L, "test-user", Role.USER);
 		LoginRequest request = new LoginRequest("login@example.com", "Password!1");
 		when(authService.login(request)).thenReturn(new LoginResponse(1L, "login@example.com", "name"));
 		when(authService.getMember(1L)).thenReturn(member);
-		when(tokenProvider.issueTokens(member)).thenReturn(new IssuedTokens(tokens, "refresh"));
+		when(refreshTokenService.issueTokens(member)).thenReturn(new IssuedTokens(tokens, "refresh"));
 		when(tokenProvider.getRefreshTokenValiditySeconds()).thenReturn(1209600L);
 
-		AuthController controller = new AuthController(authService, mock(OAuthService.class), tokenProvider,
-			true, "Strict");
+		AuthController controller = new AuthController(authService, mock(OAuthService.class), refreshTokenService, tokenProvider,
+			true, "Strict", "http://localhost:3000");
 		MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
 
 		mockMvc.perform(post("/api/auth/login")
@@ -42,6 +46,44 @@ class AuthControllerSessionTest {
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.name").value("test-user"))
 			.andExpect(jsonPath("$.role").value("USER"))
+			.andExpect(cookie().exists("refresh_token"));
+	}
+
+	/** Refresh와 로그아웃은 허용된 Origin이 없거나 일치하지 않으면 처리하지 않습니다. */
+	@Test
+	void cookieAuthenticationEndpointsRejectUntrustedOrigins() throws Exception {
+		AuthService authService = mock(AuthService.class);
+		RefreshTokenService refreshTokenService = mock(RefreshTokenService.class);
+		AuthController controller = new AuthController(authService, mock(OAuthService.class), refreshTokenService,
+			mock(JwtTokenProvider.class), true, "Strict", "http://localhost:3000");
+		MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
+
+		mockMvc.perform(post("/api/auth/refresh")
+				.header(HttpHeaders.ORIGIN, "https://untrusted.example"))
+			.andExpect(status().isForbidden());
+		mockMvc.perform(post("/api/auth/logout"))
+			.andExpect(status().isForbidden());
+
+		verify(refreshTokenService, never()).rotate(org.mockito.ArgumentMatchers.any());
+		verify(refreshTokenService, never()).revoke(org.mockito.ArgumentMatchers.any());
+	}
+
+	/** 허용된 프론트엔드 Origin은 정상 Refresh 흐름을 진행합니다. */
+	@Test
+	void cookieAuthenticationEndpointsAcceptConfiguredOrigin() throws Exception {
+		RefreshTokenService refreshTokenService = mock(RefreshTokenService.class);
+		JwtTokenProvider tokenProvider = mock(JwtTokenProvider.class);
+		TokenResponse tokens = new TokenResponse("access", "Bearer", 1800L, "test-user", Role.USER);
+		when(refreshTokenService.rotate("refresh")).thenReturn(java.util.Optional.of(new IssuedTokens(tokens, "next-refresh")));
+		when(tokenProvider.getRefreshTokenValiditySeconds()).thenReturn(1209600L);
+		AuthController controller = new AuthController(mock(AuthService.class), mock(OAuthService.class),
+			refreshTokenService, tokenProvider, true, "Strict", "http://localhost:3000");
+		MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
+
+		mockMvc.perform(post("/api/auth/refresh")
+				.cookie(new jakarta.servlet.http.Cookie("refresh_token", "refresh"))
+				.header(HttpHeaders.ORIGIN, "http://localhost:3000"))
+			.andExpect(status().isOk())
 			.andExpect(cookie().exists("refresh_token"));
 	}
 }

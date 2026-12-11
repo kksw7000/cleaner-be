@@ -25,10 +25,13 @@ import jakarta.servlet.http.HttpServletResponse;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
 	private final JwtTokenProvider jwtTokenProvider;
+	private final RefreshTokenService refreshTokenService;
 	private final MemberRepository memberRepository;
 
-	public JwtAuthenticationFilter(JwtTokenProvider jwtTokenProvider, MemberRepository memberRepository) {
+	public JwtAuthenticationFilter(JwtTokenProvider jwtTokenProvider, RefreshTokenService refreshTokenService,
+		MemberRepository memberRepository) {
 		this.jwtTokenProvider = jwtTokenProvider;
+		this.refreshTokenService = refreshTokenService;
 		this.memberRepository = memberRepository;
 	}
 
@@ -46,6 +49,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 		String token = authorization.substring(7);
 		if (!jwtTokenProvider.isValidAccessToken(token)) {
 			// 만료·위조·Refresh Token 사용을 모두 인증 실패로 처리해 보호된 Controller까지 요청이 전달되지 않게 합니다.
+			response.sendError(HttpStatus.UNAUTHORIZED.value(), "Invalid or expired access token");
+			return;
+		}
+		if (!refreshTokenService.isAccessTokenSessionActive(token)) {
+			// 로그아웃되거나 재사용 감지로 폐기된 세션의 Access Token도 요청마다 차단합니다.
 			response.sendError(HttpStatus.UNAUTHORIZED.value(), "Invalid or expired access token");
 			return;
 		}

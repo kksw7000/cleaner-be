@@ -1,0 +1,97 @@
+package com.cleaner.be.auth;
+
+import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Refresh Token 세션의 발급, 원자적 회전, 재사용 감지 및 폐기를 처리합니다. */
+@Service
+public class RefreshTokenService {
+
+	private final RefreshTokenSessionRepository sessionRepository;
+	private final JwtTokenProvider tokenProvider;
+	private final AuthService authService;
+
+	public RefreshTokenService(RefreshTokenSessionRepository sessionRepository, JwtTokenProvider tokenProvider,
+		AuthService authService) {
+		this.sessionRepository = sessionRepository;
+		this.tokenProvider = tokenProvider;
+		this.authService = authService;
+	}
+
+	/** 로그인 세션을 저장한 뒤 첫 Access/Refresh Token 쌍을 발급합니다. */
+	@Transactional
+	public IssuedTokens issueTokens(Member member) {
+		Instant now = Instant.now();
+		sessionRepository.deleteByExpiresAtBefore(now);
+		UUID familyId = UUID.randomUUID();
+		UUID tokenId = UUID.randomUUID();
+		sessionRepository.save(new RefreshTokenSession(familyId, member.getId(), tokenId,
+			now.plusSeconds(tokenProvider.getRefreshTokenValiditySeconds())));
+		return tokenProvider.issueTokens(member, familyId, tokenId);
+	}
+
+	/**
+	 * 세션 행 잠금 안에서 현재 토큰을 확인하고 한 번만 회전합니다.
+	 * 이전 토큰 재사용은 세션을 폐기한 뒤 빈 결과로 반환해 폐기 트랜잭션이 커밋되게 합니다.
+	 */
+	@Transactional
+	public Optional<IssuedTokens> rotate(String refreshToken) {
+		Optional<RefreshTokenIdentity> identityResult = tokenProvider.getRefreshTokenIdentity(refreshToken);
+		if (identityResult.isEmpty()) {
+			return Optional.empty();
+		}
+
+		RefreshTokenIdentity identity = identityResult.get();
+		Optional<RefreshTokenSession> sessionResult = sessionRepository.findByFamilyIdForUpdate(identity.familyId());
+		if (sessionResult.isEmpty()) {
+			return Optional.empty();
+		}
+
+		RefreshTokenSession session = sessionResult.get();
+		Instant now = Instant.now();
+		if (session.getRevokedAt() != null || !session.getExpiresAt().isAfter(now)) {
+			return Optional.empty();
+		}
+		if (!session.getMemberId().equals(identity.memberId())) {
+			session.revoke(now);
+			return Optional.empty();
+		}
+		if (!session.getCurrentTokenId().equals(identity.tokenId())) {
+			session.revoke(now);
+			return Optional.empty();
+		}
+
+		Member member = authService.getMember(session.getMemberId());
+		UUID nextTokenId = UUID.randomUUID();
+		session.rotate(nextTokenId, now.plusSeconds(tokenProvider.getRefreshTokenValiditySeconds()));
+		return Optional.of(tokenProvider.issueTokens(member, identity.familyId(), nextTokenId));
+	}
+
+	/** Access Token이 연결된 세션이 아직 활성 상태인지 확인해 로그아웃 후 토큰 사용을 차단합니다. */
+	@Transactional(readOnly = true)
+	public boolean isAccessTokenSessionActive(String accessToken) {
+		Optional<AccessTokenIdentity> identityResult = tokenProvider.getAccessTokenIdentity(accessToken);
+		return identityResult.filter(identity -> sessionRepository
+			.existsByFamilyIdAndMemberIdAndRevokedAtIsNullAndExpiresAtAfter(
+				identity.familyId(), identity.memberId(), Instant.now()))
+			.isPresent();
+	}
+
+	/** 로그아웃 요청의 유효한 Refresh Token이 가리키는 세션을 폐기합니다. */
+	@Transactional
+	public void revoke(String refreshToken) {
+		if (refreshToken == null) {
+			return;
+		}
+		Optional<RefreshTokenIdentity> identityResult = tokenProvider.getRefreshTokenIdentity(refreshToken);
+		if (identityResult.isEmpty()) {
+			return;
+		}
+		sessionRepository.findByFamilyIdForUpdate(identityResult.get().familyId())
+			.ifPresent(session -> session.revoke(Instant.now()));
+	}
+}
