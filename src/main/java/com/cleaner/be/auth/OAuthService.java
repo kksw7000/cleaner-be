@@ -11,13 +11,13 @@ import org.springframework.transaction.annotation.Transactional;
 public class OAuthService {
 	private final MemberRepository memberRepository;
 	private final List<OAuthTokenVerifier> tokenVerifiers;
-	private final JwtTokenProvider jwtTokenProvider;
+	private final RefreshTokenService refreshTokenService;
 
 	public OAuthService(MemberRepository memberRepository, List<OAuthTokenVerifier> tokenVerifiers,
-		JwtTokenProvider jwtTokenProvider) {
+		RefreshTokenService refreshTokenService) {
 		this.memberRepository = memberRepository;
 		this.tokenVerifiers = tokenVerifiers;
-		this.jwtTokenProvider = jwtTokenProvider;
+		this.refreshTokenService = refreshTokenService;
 	}
 
 	/** 제공자 토큰을 검증하고 연결 회원을 조회·생성한 뒤, 정지 계정이 아니면 내부 JWT를 발급합니다. */
@@ -38,7 +38,7 @@ public class OAuthService {
 		if (member.isSuspended()) {
 			throw new SuspendedMemberException();
 		}
-		return jwtTokenProvider.issueTokens(member);
+		return refreshTokenService.issueTokens(member);
 	}
 
 	/** 제공자 응답의 필수 식별 정보가 null 또는 공백인지 판별해 불완전한 데이터를 거부합니다. */

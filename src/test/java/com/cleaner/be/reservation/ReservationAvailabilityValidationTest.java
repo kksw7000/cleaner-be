@@ -19,9 +19,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
-import com.cleaner.be.auth.JwtTokenProvider;
 import com.cleaner.be.auth.Member;
 import com.cleaner.be.auth.MemberRepository;
+import com.cleaner.be.auth.RefreshTokenService;
 
 /** 월별 예약 가능성 API가 연월 범위를 HTTP 경계에서 검증하는지 확인합니다. */
 @SpringBootTest
@@ -39,14 +39,14 @@ class ReservationAvailabilityValidationTest {
 	private MemberRepository memberRepository;
 
 	@Autowired
-	private JwtTokenProvider jwtTokenProvider;
+	private RefreshTokenService refreshTokenService;
 
 	/** 실제 SecurityFilterChain과 Bean Validation이 적용되는 MockMvc 요청을 준비합니다. */
 	@BeforeEach
 	void setUp() {
 		mockMvc = MockMvcBuilders.webAppContextSetup(webApplicationContext).apply(springSecurity()).build();
 		Member member = memberRepository.save(new Member("availability@example.com", "encoded-password", "availability", "01098765432"));
-		accessToken = jwtTokenProvider.createAccessToken(member);
+		accessToken = refreshTokenService.issueTokens(member).accessTokenResponse().accessToken();
 	}
 
 	/** 테스트 회원이 공유 데이터베이스에 남아 다른 테스트와 충돌하지 않게 정리합니다. */

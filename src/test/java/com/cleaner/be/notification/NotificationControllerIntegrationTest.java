@@ -26,9 +26,9 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
-import com.cleaner.be.auth.JwtTokenProvider;
 import com.cleaner.be.auth.Member;
 import com.cleaner.be.auth.MemberRepository;
+import com.cleaner.be.auth.RefreshTokenService;
 
 /** 알림 API의 JWT 소유자 제한·홈 세 건·페이지·읽음 처리를 실제 Spring 보안과 저장소로 확인합니다. */
 @SpringBootTest
@@ -54,7 +54,7 @@ class NotificationControllerIntegrationTest {
 	private NotificationStreamService notificationStreamService;
 
 	@Autowired
-	private JwtTokenProvider jwtTokenProvider;
+	private RefreshTokenService refreshTokenService;
 
 	private Member member;
 	private Member anotherMember;
@@ -67,7 +67,7 @@ class NotificationControllerIntegrationTest {
 		String suffix = UUID.randomUUID().toString();
 		member = memberRepository.save(new Member("n-" + suffix + "@ex.com", "encoded", "알림 회원", "01012345678"));
 		anotherMember = memberRepository.save(new Member("o-" + suffix + "@ex.com", "encoded", "다른 회원", "01012345679"));
-		accessToken = jwtTokenProvider.createAccessToken(member);
+		accessToken = refreshTokenService.issueTokens(member).accessTokenResponse().accessToken();
 		for (int index = 0; index < 4; index++) {
 			Notification saved = notificationRepository.save(new Notification(member, null, NotificationType.RESERVATION_RECEIVED,
 				"알림 " + index, LocalDateTime.now().minusMinutes(4 - index)));
