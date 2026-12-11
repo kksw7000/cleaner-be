@@ -27,6 +27,7 @@ public interface RefreshTokenSessionRepository extends JpaRepository<RefreshToke
 	Optional<RefreshTokenSession> findByFamilyIdForUpdate(@Param("familyId") UUID familyId);
 
 	/** 새 세션을 만들 때 만료된 세션 행을 정리합니다. */
-	@Modifying
-	long deleteByExpiresAtBefore(Instant expiresAt);
+	@Modifying(clearAutomatically = true, flushAutomatically = true)
+	@Query("delete from RefreshTokenSession session where session.expiresAt < :cutoff")
+	int deleteExpiredBefore(@Param("cutoff") Instant cutoff);
 }

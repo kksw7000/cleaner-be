@@ -2,6 +2,7 @@ package com.cleaner.be.auth;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -47,18 +48,20 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 		}
 
 		String token = authorization.substring(7);
-		if (!jwtTokenProvider.isValidAccessToken(token)) {
+		Optional<AccessTokenIdentity> identityResult = jwtTokenProvider.getAccessTokenIdentity(token);
+		if (identityResult.isEmpty()) {
 			// 만료·위조·Refresh Token 사용을 모두 인증 실패로 처리해 보호된 Controller까지 요청이 전달되지 않게 합니다.
 			response.sendError(HttpStatus.UNAUTHORIZED.value(), "Invalid or expired access token");
 			return;
 		}
-		if (!refreshTokenService.isAccessTokenSessionActive(token)) {
+		AccessTokenIdentity identity = identityResult.get();
+		if (!refreshTokenService.isAccessTokenSessionActive(identity)) {
 			// 로그아웃되거나 재사용 감지로 폐기된 세션의 Access Token도 요청마다 차단합니다.
 			response.sendError(HttpStatus.UNAUTHORIZED.value(), "Invalid or expired access token");
 			return;
 		}
 
-		Long memberId = jwtTokenProvider.getMemberId(token);
+		Long memberId = identity.memberId();
 		// 탈퇴된 계정의 기존 토큰이 보호 API에 접근하지 못하도록 회원 존재 여부를 함께 확인합니다.
 		Member member = memberRepository.findById(memberId).orElse(null);
 		if (member == null) {

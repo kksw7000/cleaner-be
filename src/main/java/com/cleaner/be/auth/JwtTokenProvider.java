@@ -62,25 +62,17 @@ public class JwtTokenProvider {
 		return refreshTokenValidity.toSeconds();
 	}
 
-	/** 서명과 만료를 확인한 토큰의 subject에서 회원 ID를 읽습니다. */
-	public Long getMemberId(String token) {
-		return Long.valueOf(parse(token).getSubject());
-	}
-
-	/** 토큰이 유효하고 Access Token 용도로 발급됐는지 확인합니다. */
-	public boolean isValidAccessToken(String token) {
-		return hasType(token, "access");
-	}
-
 	/** 서명과 만료를 확인한 Access Token에서 세션 계열과 회원 식별자를 추출합니다. */
 	public Optional<AccessTokenIdentity> getAccessTokenIdentity(String token) {
 		try {
 			Claims claims = parse(token);
 			if (!"access".equals(claims.get("type", String.class))) {
+				// 서명이 유효하더라도 Refresh Token 등 다른 용도의 JWT는 API 인증에 사용할 수 없습니다.
 				return Optional.empty();
 			}
 			String familyId = claims.get("family", String.class);
 			if (familyId == null) {
+				// 세션 계열 ID가 없으면 서버에서 폐기 여부를 확인할 수 없어 인증을 거부합니다.
 				return Optional.empty();
 			}
 			return Optional.of(new AccessTokenIdentity(
@@ -88,6 +80,7 @@ public class JwtTokenProvider {
 				Long.valueOf(claims.getSubject())
 			));
 		} catch (RuntimeException exception) {
+			// 서명·만료·형식 오류가 있는 토큰은 인증 정보로 사용하지 않습니다.
 			return Optional.empty();
 		}
 	}
@@ -97,10 +90,12 @@ public class JwtTokenProvider {
 		try {
 			Claims claims = parse(token);
 			if (!"refresh".equals(claims.get("type", String.class)) || claims.getId() == null) {
+				// Refresh 용도가 아니거나 고유 토큰 ID가 없으면 회전·재사용 여부를 검증할 수 없습니다.
 				return Optional.empty();
 			}
 			String familyId = claims.get("family", String.class);
 			if (familyId == null) {
+				// 서버 세션 계열이 없는 토큰은 저장된 현재 토큰과 대조할 수 없습니다.
 				return Optional.empty();
 			}
 			return Optional.of(new RefreshTokenIdentity(
@@ -109,20 +104,10 @@ public class JwtTokenProvider {
 				Long.valueOf(claims.getSubject())
 			));
 		} catch (RuntimeException exception) {
+			// 서명·만료·식별자 형식 오류가 있는 토큰은 갱신 자격으로 인정하지 않습니다.
 			return Optional.empty();
 		}
 	}
-
-	/** 파싱 실패는 인증 거부로 바꾸고 서명·만료·토큰 용도를 함께 검사합니다. */
-	private boolean hasType(String token, String type) {
-		try {
-			// 서명과 만료 시간을 먼저 검증한 뒤, 용도(type)가 요청한 토큰과 일치하는지도 확인합니다.
-			return type.equals(parse(token).get("type", String.class));
-		} catch (RuntimeException exception) {
-			return false;
-		}
-	}
-
 
 	/** 서명 검증을 통과한 JWT payload를 읽으며, 위조되거나 잘못된 토큰은 예외로 전달합니다. */
 	private Claims parse(String token) {

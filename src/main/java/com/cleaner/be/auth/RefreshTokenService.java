@@ -26,7 +26,7 @@ public class RefreshTokenService {
 	@Transactional
 	public IssuedTokens issueTokens(Member member) {
 		Instant now = Instant.now();
-		sessionRepository.deleteByExpiresAtBefore(now);
+		sessionRepository.deleteExpiredBefore(now);
 		UUID familyId = UUID.randomUUID();
 		UUID tokenId = UUID.randomUUID();
 		sessionRepository.save(new RefreshTokenSession(familyId, member.getId(), tokenId,
@@ -57,11 +57,15 @@ public class RefreshTokenService {
 			return Optional.empty();
 		}
 		if (!session.getMemberId().equals(identity.memberId())) {
+			// 서명된 토큰의 회원과 저장된 세션이 다르면 세션 식별 정보가 일치하지 않으므로 해당 세션을 폐기합니다.
 			session.revoke(now);
+			// 예외 대신 정상 결과로 반환해야 폐기 변경이 트랜잭션에 커밋됩니다.
 			return Optional.empty();
 		}
 		if (!session.getCurrentTokenId().equals(identity.tokenId())) {
+			// 이미 회전된 토큰의 재사용은 탈취 가능성이 있으므로 같은 계열의 세션을 모두 폐기합니다.
 			session.revoke(now);
+			// 예외 대신 정상 결과로 반환해야 재사용 감지에 따른 폐기가 커밋됩니다.
 			return Optional.empty();
 		}
 
@@ -73,12 +77,9 @@ public class RefreshTokenService {
 
 	/** Access Token이 연결된 세션이 아직 활성 상태인지 확인해 로그아웃 후 토큰 사용을 차단합니다. */
 	@Transactional(readOnly = true)
-	public boolean isAccessTokenSessionActive(String accessToken) {
-		Optional<AccessTokenIdentity> identityResult = tokenProvider.getAccessTokenIdentity(accessToken);
-		return identityResult.filter(identity -> sessionRepository
-			.existsByFamilyIdAndMemberIdAndRevokedAtIsNullAndExpiresAtAfter(
-				identity.familyId(), identity.memberId(), Instant.now()))
-			.isPresent();
+	public boolean isAccessTokenSessionActive(AccessTokenIdentity identity) {
+		return sessionRepository.existsByFamilyIdAndMemberIdAndRevokedAtIsNullAndExpiresAtAfter(
+			identity.familyId(), identity.memberId(), Instant.now());
 	}
 
 	/** 로그아웃 요청의 유효한 Refresh Token이 가리키는 세션을 폐기합니다. */

@@ -67,6 +67,14 @@ class AdminAuthorizationTest {
 			.andExpect(status().isUnauthorized());
 	}
 
+	/** JWT 파싱에 실패한 Bearer 토큰은 예외 대신 401 인증 실패로 처리됩니다. */
+	@Test
+	void malformedAccessTokenReturnsUnauthorized() throws Exception {
+		mockMvc.perform(get("/admin/boards")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer malformed-token"))
+			.andExpect(status().isUnauthorized());
+	}
+
 	/** 로그아웃 처리로 폐기된 Access Token은 보호 API에서 401로 거부됩니다. */
 	@Test
 	void revokedAccessTokenCannotAccessProtectedApi() throws Exception {
