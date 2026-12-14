@@ -1,0 +1,11 @@
+.env
+.env.*
+.git
+.gradle
+.gradle-user-home
+.gradle-cache
+build
+bin
+.idea
+.vscode
+*.log

@@ -35,5 +35,5 @@ jwt:
   refresh-cookie-same-site: ${JWT_REFRESH_COOKIE_SAME_SITE}
 
 google:
-  client-id: ${GOOGLE_CLIENT_ID}
-  client-secret: ${GOOGLE_CLIENT_SECRET}
+  client-id: ${GOOGLE_CLIENT_ID:}
+  client-secret: ${GOOGLE_CLIENT_SECRET:}

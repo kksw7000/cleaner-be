@@ -4,7 +4,7 @@
 
 - Java 17
 - PostgreSQL 데이터베이스
-- Google OAuth 클라이언트 정보
+- Google OAuth 클라이언트 정보 (소셜 로그인 연동 시에만 필요)
 
 백엔드 폴더(`be`)에서 `.env` 파일을 만들고 아래 항목을 환경에 맞게 설정합니다. `.env`는 Git에서 제외되므로 실제 비밀번호나 키를 저장해도 저장소에 포함되지 않습니다.
 
@@ -15,12 +15,13 @@ DB_PASSWORD=PostgreSQL_비밀번호
 JWT_SECRET=Base64로_인코딩한_32바이트_이상의_비밀키
 JWT_REFRESH_COOKIE_SECURE=false
 JWT_REFRESH_COOKIE_SAME_SITE=Lax
-GOOGLE_CLIENT_ID=Google_OAuth_클라이언트_ID
-GOOGLE_CLIENT_SECRET=Google_OAuth_클라이언트_시크릿
 CORS_ALLOWED_ORIGINS=http://localhost:3000
+# 소셜 로그인 연동 시에만 설정
+# GOOGLE_CLIENT_ID=Google_OAuth_클라이언트_ID
+# GOOGLE_CLIENT_SECRET=Google_OAuth_클라이언트_시크릿
 ```
 
-`JWT_SECRET`은 Base64 형식이어야 하며 디코딩한 값이 최소 32바이트여야 합니다. 로컬 HTTP 환경에서는 refresh 쿠키의 `JWT_REFRESH_COOKIE_SECURE`를 `false`로 설정하고, HTTPS 환경에서는 `true`로 설정합니다. Google OAuth 클라이언트 정보는 Google Cloud Console에서 발급한 값을 사용합니다.
+`JWT_SECRET`은 Base64 형식이어야 하며 디코딩한 값이 최소 32바이트여야 합니다. 로컬 HTTP 환경에서는 refresh 쿠키의 `JWT_REFRESH_COOKIE_SECURE`를 `false`로 설정하고, HTTPS 환경에서는 `true`로 설정합니다. 현재 소셜 로그인 제공자 검증과 결제 연동은 구현되어 있지 않으므로 해당 설정은 테스트 배포에 필요하지 않습니다. 소셜 로그인을 연동할 때 Google OAuth 클라이언트 정보를 Google Cloud Console에서 발급해 설정합니다.
 
 `CORS_ALLOWED_ORIGINS`에는 프론트엔드 origin을 쉼표로 구분해 입력합니다. 배포 환경에서는 실제 프론트엔드 주소로 바꾸며, credentials를 사용하는 요청을 위해 와일드카드(`*`) 대신 정확한 origin을 지정합니다. CORS 허용 헤더에는 JWT `Authorization`과 비로그인 방문자 중복 조회 방지용 `X-Visitor-Id`가 포함됩니다.
 
@@ -63,6 +64,24 @@ bash
 ./gradlew clean build
 java -jar build/libs/be-0.0.1-SNAPSHOT.jar
 ```
+
+## Docker로 로컬 실행
+
+Docker Desktop을 실행하고 백엔드 폴더에서 다음 명령을 실행하면 PostgreSQL과 백엔드 컨테이너를 함께 시작합니다.
+
+```powershell
+docker compose up --build
+```
+
+`.env`에 기존 DB 계정 정보와 백엔드 필수 환경 변수를 설정해야 합니다. 로컬 PostgreSQL 데이터베이스 이름은 기본 `cleaner`이며, 바꾸려면 `.env`에 `POSTGRES_DB`를 설정합니다. Compose가 컨테이너 간 DB 주소를 `db`로 지정하므로 기존 `DB_URL` 값은 컨테이너 실행 시 자동으로 대체됩니다.
+
+종료할 때는 다음 명령을 사용합니다. 데이터베이스 볼륨은 유지되며, `docker compose down -v`를 실행하면 로컬 DB 데이터도 삭제됩니다.
+
+```powershell
+docker compose down
+```
+
+이미지 빌드에서는 `.env`를 제외하므로 비밀 값이 컨테이너 이미지에 포함되지 않습니다. Render 배포에서는 Root Directory를 `cleaner-be`, Runtime을 `Docker`로 선택하고, `.env`의 필요한 값을 Render 환경 변수에 따로 등록합니다. 운영 DB는 Compose의 로컬 PostgreSQL 대신 관리형 PostgreSQL을 연결하세요.
 
 ## Refresh Token 보안
 
