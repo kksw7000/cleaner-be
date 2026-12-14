@@ -7,14 +7,15 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
-import org.springframework.web.cors.CorsConfiguration;
-import org.springframework.web.cors.CorsConfigurationSource;
-import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -26,26 +27,30 @@ import jakarta.servlet.http.HttpServletResponse;
 @EnableWebSecurity
 public class SecurityConfig {
 
-	/** URL별 인가 규칙과 JWT 필터를 하나의 무상태 보안 체인으로 구성합니다. */
+	/** CORS preflight와 URL별 인가 규칙, JWT 필터를 하나의 무상태 보안 체인으로 구성합니다. */
 	@Bean
-	SecurityFilterChain securityFilterChain(HttpSecurity http, JwtAuthenticationFilter jwtAuthenticationFilter,
-		CorsConfigurationSource corsConfigurationSource) throws Exception {
+	SecurityFilterChain securityFilterChain(HttpSecurity http, JwtAuthenticationFilter jwtAuthenticationFilter) throws Exception {
 		return http
 			.csrf(csrf -> csrf.disable())
-			.cors(cors -> cors.configurationSource(corsConfigurationSource))
+			// Spring Security가 CorsConfigurationSource 빈을 사용해 브라우저 preflight를 인증 필터 전에 처리합니다.
+			.cors(Customizer.withDefaults())
 			// 인증 상태를 서버 세션에 저장하지 않고 요청마다 Access Token으로 다시 확인합니다.
 			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.authorizeHttpRequests(authorize -> authorize
 				// 관리자 URL은 Controller 진입 전 JWT의 ROLE_ADMIN 권한을 검사합니다.
 				.requestMatchers("/admin/**").hasRole("ADMIN")
-				// 회원가입, 로그인, 소셜 로그인, 토큰 갱신, 로그아웃은 토큰 없이도 사용 가능하게 합니다.
+				// CORS preflight와 인증·헬스체크·오류 경로는 JWT가 없어도 통과해야 브라우저 요청과 오류 응답을 정상 처리합니다.
+				.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 				.requestMatchers(
+					"/auth/**",
+					"/api/auth/**",
 					"/api/auth/signup",
 					"/api/auth/login",
 					"/api/auth/oauth/**",
 					"/api/auth/refresh",
 					"/api/auth/logout",
-					"/error").permitAll()
+					"/error",
+					"/health").permitAll()
 				// 게시판 읽기만 공개하고, 같은 URL의 쓰기 요청은 아래 authenticated 규칙으로 로그인 검사를 거칩니다.
 				.requestMatchers(HttpMethod.GET, "/api/boards", "/api/boards/*", "/api/services").permitAll()
 				// 회원 탈퇴는 JWT가 생성한 인증 정보가 있어야만 현재 사용자의 계정을 삭제할 수 있습니다.
@@ -61,18 +66,21 @@ public class SecurityConfig {
 			.build();
 	}
 
-	/** 프론트엔드 출처와 JWT·방문자 식별 헤더를 허용해 교차 출처 API 요청을 처리합니다. */
+	/** 환경변수의 구체적인 프론트 출처만 허용해 쿠키 인증과 교차 출처 API 요청을 처리합니다. */
 	@Bean
-	CorsConfigurationSource corsConfigurationSource(@Value("${cors.allowed-origins:http://localhost:3000}") String allowedOrigins) {
+	CorsConfigurationSource corsConfigurationSource(
+		@Value("${app.cors.allowed-origins:http://localhost:3000}") String allowedOrigins) {
 		CorsConfiguration configuration = new CorsConfiguration();
+		// 쉼표로 나뉜 출처를 공백 제거 후 구체적인 origin 목록으로만 등록합니다.
 		List<String> origins = Arrays.stream(allowedOrigins.split(","))
 			.map(String::trim).filter(origin -> !origin.isEmpty()).toList();
 		configuration.setAllowedOrigins(origins);
-		configuration.setAllowedMethods(List.of("GET", "POST", "PATCH", "DELETE", "OPTIONS"));
-		configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Visitor-Id"));
+		configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+		configuration.setAllowedHeaders(List.of("*"));
 		configuration.setAllowCredentials(true);
 		configuration.setMaxAge(3600L);
 
+		// 단일 CORS 설정을 모든 경로에 등록해 다른 MVC 설정과 중복되지 않게 합니다.
 		UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
 		source.registerCorsConfiguration("/**", configuration);
 		return source;

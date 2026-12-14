@@ -51,7 +51,7 @@ public class AuthController {
 		JwtTokenProvider jwtTokenProvider,
 		@Value("${jwt.refresh-cookie-secure}") boolean refreshCookieSecure,
 		@Value("${jwt.refresh-cookie-same-site}") String refreshCookieSameSite,
-		@Value("${cors.allowed-origins:http://localhost:3000}") String allowedOrigins) {
+		@Value("${app.cors.allowed-origins:http://localhost:3000}") String allowedOrigins) {
 		this.authService = authService;
 		this.oauthService = oauthService;
 		this.refreshTokenService = refreshTokenService;

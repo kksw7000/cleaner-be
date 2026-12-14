@@ -69,11 +69,11 @@ public class SecurityConfig {
 
 ## 3. 줄별 구성과 문법 읽기
 
-`@Configuration`/`@EnableWebSecurity`가 보안 설정을 켭니다. `@Bean` 메서드에서 HttpSecurity를 구성합니다. CSRF를 끄고 SessionCreationPolicy.STATELESS, `/admin/**` ADMIN, auth 공개 경로, board GET 공개, 나머지 authenticated 순입니다. 매처 순서가 중요합니다. 예외 처리부는 인증 필요 401 및 권한 부족 403을 보냅니다. JWT 필터를 UsernamePasswordAuthenticationFilter보다 앞에 넣고 `build()`로 체인을 만듭니다. 람다 `->`는 설정 callback입니다.
+`@Configuration`/`@EnableWebSecurity`가 보안 설정을 켭니다. `@Bean` 메서드에서 HttpSecurity를 구성합니다. CSRF를 끄고 `Customizer.withDefaults()`로 CORS 빈을 연결하며, SessionCreationPolicy.STATELESS, OPTIONS 허용, `/admin/**` ADMIN, auth·헬스체크·오류 공개 경로, board GET 공개, 나머지 authenticated 순입니다. 매처 순서가 중요합니다. 예외 처리부는 인증 필요 401 및 권한 부족 403을 보냅니다. JWT 필터를 UsernamePasswordAuthenticationFilter보다 앞에 넣고 `build()`로 체인을 만듭니다. 람다 `->`는 설정 callback입니다.
 
 ## 4. 메서드별 목적·입력·처리 순서·호출·결과·예외
 
-`securityFilterChain(HttpSecurity,JwtAuthenticationFilter)`: 무상태 정책→URL 인가→401/403 처리기→JWT 필터 삽입→SecurityFilterChain 반환 순입니다. 설정 구성 실패 예외는 `throws Exception`으로 전달됩니다.
+`securityFilterChain(HttpSecurity,JwtAuthenticationFilter)`: CORS 기본 연결→무상태 정책→OPTIONS·공개 URL 인가→401/403 처리기→JWT 필터 삽입→SecurityFilterChain 반환 순입니다. 설정 구성 실패 예외는 `throws Exception`으로 전달됩니다.
 
 ## 5. 실제 실행 흐름
 
@@ -81,7 +81,7 @@ public class SecurityConfig {
 
 ## 6. 확인된 관계와 추론의 구분
 
-확인: JwtAuthenticationFilter를 앞에 연결하고 AuthController 인증 URL 및 `/error`를 공개합니다. `/admin/**`는 ADMIN, board GET만 공개이며 쓰기 요청은 authenticated 규칙입니다. CSRF 비활성화 이유는 주석상 stateless JWT입니다.
+확인: JwtAuthenticationFilter를 앞에 연결하고 `/auth/**`, `/api/auth/**`, `/health`, `/error` 및 모든 OPTIONS를 공개합니다. `/admin/**`는 ADMIN, board GET만 공개이며 쓰기 요청은 authenticated 규칙입니다. CSRF 비활성화 이유는 주석상 stateless JWT입니다.
 
 ## 7. 사용된 Java·Spring 핵심 개념
 
@@ -96,4 +96,4 @@ Spring Java Configuration, HttpSecurity DSL, SecurityFilterChain, stateless auth
 JWT 인증과 경로별 공개/보호/관리자 접근 규칙을 체인으로 구성합니다.
 
 ## CORS 설정 추가 설명
-SecurityFilterChain에서 `CorsConfigurationSource`를 활성화합니다. 허용 origin은 `CORS_ALLOWED_ORIGINS` 환경 변수에서 쉼표로 구분해 읽으며 기본값은 개발 프론트 `http://localhost:3000`입니다. credentials를 허용하면서 정확한 origin만 사용하고, `Authorization`, `Content-Type`, `X-Visitor-Id` 헤더와 필요한 HTTP 메서드를 허용합니다.
+SecurityFilterChain에서 `Customizer.withDefaults()`로 `CorsConfigurationSource` 빈을 활성화합니다. 허용 origin은 `app.cors.allowed-origins`와 `CORS_ALLOWED_ORIGINS` 환경 변수에서 쉼표로 구분해 읽으며 기본값은 개발 프론트 `http://localhost:3000`입니다. credentials를 허용하면서 정확한 origin만 사용하고, 모든 요청 헤더와 GET·POST·PUT·PATCH·DELETE·OPTIONS 메서드를 허용합니다.
