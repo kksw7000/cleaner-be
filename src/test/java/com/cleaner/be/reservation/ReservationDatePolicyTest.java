@@ -91,6 +91,6 @@ class ReservationDatePolicyTest {
 
 	/** 회원 입력을 구성해 예약 서비스의 정책 경로를 직접 호출합니다. */
 	private ReservationCreateRequest request(LocalDateTime scheduledAt) {
-		return new ReservationCreateRequest(ServiceCategory.MATTRESS, scheduledAt, "주소", "예약자", "01012345678", null);
+		return new ReservationCreateRequest(java.util.List.of(ServiceCategory.MATTRESS), scheduledAt, "주소", "예약자", "01012345678", null);
 	}
 }

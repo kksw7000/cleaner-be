@@ -87,7 +87,7 @@ class ReservationServiceConstraintTest {
 			advancingClock, slotLockRepository, guardRepository);
 
 		assertThatThrownBy(() -> reservationService.createReservation(1L, new ReservationCreateRequest(
-			ServiceCategory.MATTRESS, LocalDate.of(2026, 10, 26).atTime(LocalTime.of(10, 0)),
+			java.util.List.of(ServiceCategory.MATTRESS), LocalDate.of(2026, 10, 26).atTime(LocalTime.of(10, 0)),
 			"주소", "예약자", "01012345678", null)))
 			.isInstanceOf(ReservationPastDateException.class);
 
@@ -115,7 +115,7 @@ class ReservationServiceConstraintTest {
 	/** 유효한 요청으로 실제 예약 생성 경로의 저장 예외 변환을 실행합니다. */
 	private void createReservation() {
 		reservationService.createReservation(1L, new ReservationCreateRequest(
-			ServiceCategory.MATTRESS,
+			java.util.List.of(ServiceCategory.MATTRESS),
 			LocalDateTime.now(FIXED_CLOCK).plusDays(1).withHour(10),
 			"주소",
 			"예약자",

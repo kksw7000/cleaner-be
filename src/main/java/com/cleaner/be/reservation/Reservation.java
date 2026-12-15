@@ -3,11 +3,16 @@ package com.cleaner.be.reservation;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
 
 import com.cleaner.be.auth.Member;
 import com.cleaner.be.common.entity.BaseTimeEntity;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -15,8 +20,11 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 
 /** 회원의 청소 요청과 관리자가 처리할 상태를 보관하며, 예약자는 회원 엔티티로 연결합니다. */
 @Entity
@@ -27,9 +35,15 @@ public class Reservation extends BaseTimeEntity {
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
 
+	@ElementCollection
+	@CollectionTable(name = "reservation_service_categories",
+		joinColumns = @JoinColumn(name = "reservation_id"),
+		uniqueConstraints = @UniqueConstraint(name = "uk_reservation_service_categories_category",
+			columnNames = { "reservation_id", "service_category" }))
+	@OrderColumn(name = "category_order")
+	@Column(name = "service_category", nullable = false, length = 30)
 	@Enumerated(EnumType.STRING)
-	@Column(nullable = false, length = 30)
-	private ServiceCategory serviceCategory;
+	private List<ServiceCategory> serviceCategories = new ArrayList<>();
 
 	@Column(nullable = false)
 	private LocalDateTime scheduledAt;
@@ -63,9 +77,9 @@ public class Reservation extends BaseTimeEntity {
 	}
 
 	/** 새 예약을 즉시 확정 상태로 저장해 승인 대기 단계를 없앱니다. */
-	public Reservation(ServiceCategory serviceCategory, LocalDateTime scheduledAt, String address, String contactName,
+	public Reservation(List<ServiceCategory> serviceCategories, LocalDateTime scheduledAt, String address, String contactName,
 		String contactPhone, String requestNote, Member member) {
-		this.serviceCategory = serviceCategory;
+		this.serviceCategories = new ArrayList<>(new LinkedHashSet<>(serviceCategories));
 		this.scheduledAt = scheduledAt;
 		this.scheduledDate = scheduledAt.toLocalDate();
 		this.scheduledTime = scheduledAt.toLocalTime();
@@ -77,8 +91,14 @@ public class Reservation extends BaseTimeEntity {
 		this.status = ReservationStatus.APPROVED;
 	}
 
+	/** 기존 단일 서비스 호출도 한 항목 예약으로 계속 처리합니다. */
+	public Reservation(ServiceCategory serviceCategory, LocalDateTime scheduledAt, String address, String contactName,
+		String contactPhone, String requestNote, Member member) {
+		this(List.of(serviceCategory), scheduledAt, address, contactName, contactPhone, requestNote, member);
+	}
+
 	public Long getId() { return id; }
-	public ServiceCategory getServiceCategory() { return serviceCategory; }
+	public List<ServiceCategory> getServiceCategories() { return serviceCategories; }
 	public LocalDateTime getScheduledAt() { return scheduledAt; }
 	public LocalDate getScheduledDate() { return scheduledDate; }
 	public LocalTime getScheduledTime() { return scheduledTime; }
