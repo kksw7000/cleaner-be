@@ -181,12 +181,9 @@ SSE 연결은 회원별로 관리되고 한 회원의 여러 브라우저 탭을
 - `V5` 활성 상태 예약에 한정한 날짜 고유 인덱스
 - `V6` 전체 날짜 고유 제약 제거
 - `V7` 알림 테이블
+- `V14` 초기 서비스 카탈로그 목업 데이터 제거
 
 기존 DB를 연결할 때는 `docs/flyway-baseline.md` 및 `docs/flyway-reservation-migration-recovery.md`를 먼저 읽습니다. Baseline은 스키마를 생성·수정하지 않으므로, 실제 DB 구조가 지정 버전과 일치하는지 확인하고 백업한 뒤 수행해야 합니다. `baseline-on-migrate`는 현재 자동 활성화되지 않습니다.
-
-#### 프로필별 시드 데이터
-
-`R__test_seed_data.sql`은 `db/seed`에 있으며 기본 프로필의 Flyway 경로에는 포함되지 않습니다. `application-seed.yaml`에서만 `db/seed`를 추가하므로 개발용 시드를 적용할 때에만 `seed` 프로필을 사용합니다. 기본 프로필의 `repeatable:missing` 예외는 이전 실행에서 기록된 시드 이력 때문에 앱이 중단되지 않게 하지만, 다른 누락된 반복 마이그레이션도 무시하므로 DB 이력을 별도로 확인해야 합니다. 이 설정은 기존 시드 행이나 Flyway 이력을 삭제하지 않습니다.
 
 ## 8. 테스트로 동작 확인하기
 
