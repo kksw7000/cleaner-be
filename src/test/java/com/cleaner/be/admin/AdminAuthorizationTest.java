@@ -112,7 +112,7 @@ class AdminAuthorizationTest {
 		String date = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).plusDays(5).toString();
 		mockMvc.perform(post("/api/reservations").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"serviceCategory\":\"MATTRESS\",\"scheduledAt\":\"" + date + "T10:00:00\",\"address\":\"주소\",\"contactName\":\"관리자\",\"contactPhone\":\"01055556666\"}"))
+				.content("{\"serviceCategories\":[\"MATTRESS\"],\"scheduledAt\":\"" + date + "T10:00:00\",\"address\":\"주소\",\"contactName\":\"관리자\",\"contactPhone\":\"01055556666\"}"))
 			.andExpect(status().isForbidden());
 	}
 

@@ -60,8 +60,8 @@ public class ReservationService {
 		if (member.getRole() != Role.USER) throw new ReservationAccessDeniedException();
 		LocalDate scheduledDate = request.scheduledAt().toLocalDate();
 		LocalTime scheduledTime = request.scheduledAt().toLocalTime();
-		validateAvailableTime(scheduledTime);
 		validateNotPastDateTime(scheduledDate, scheduledTime, LocalDateTime.now(koreaClock));
+		validateAvailableTime(scheduledTime);
 		lockSlotOperations();
 		validateNotPastDateTime(scheduledDate, scheduledTime, LocalDateTime.now(koreaClock));
 		if (slotLockRepository.existsByScheduledDateAndScheduledTime(scheduledDate, scheduledTime)
@@ -69,7 +69,7 @@ public class ReservationService {
 			throw new ReservationDateUnavailableException();
 		}
 		try {
-			Reservation reservation = reservationRepository.saveAndFlush(new Reservation(request.serviceCategory(), request.scheduledAt(),
+			Reservation reservation = reservationRepository.saveAndFlush(new Reservation(request.serviceCategories(), request.scheduledAt(),
 				request.address().trim(), request.contactName().trim(), request.contactPhone().trim(), normalizeNote(request.requestNote()), member));
 			notificationService.create(member, reservation, NotificationType.RESERVATION_APPROVED, "예약이 완료되었습니다.");
 			memberRepository.findAllByRole(Role.ADMIN).forEach(admin -> notificationService.create(admin, reservation,
@@ -354,7 +354,7 @@ public class ReservationService {
 
 	/** 엔티티와 회원 정보를 API 응답으로 옮겨 JPA 프록시와 내부 구조가 외부에 노출되지 않게 합니다. */
 	private ReservationResponse toResponse(Reservation reservation) {
-		return new ReservationResponse(reservation.getId(), reservation.getServiceCategory(), reservation.getScheduledAt(),
+		return new ReservationResponse(reservation.getId(), List.copyOf(reservation.getServiceCategories()), reservation.getScheduledAt(),
 			reservation.getAddress(), reservation.getContactName(), reservation.getContactPhone(), reservation.getRequestNote(),
 			reservation.getStatus(), reservation.getMember().getId(), reservation.getMember().getName(), reservation.getCreatedAt(),
 			reservation.getUpdatedAt());

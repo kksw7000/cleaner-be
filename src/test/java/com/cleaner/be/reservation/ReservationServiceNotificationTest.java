@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.any;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -119,10 +120,10 @@ class ReservationServiceNotificationTest {
 	}
 
 	@Test
-	void legacyCancelledStatusCreatesCancellationNotification() {
-		reservationService.updateStatusByAdmin(2L, 1L, ReservationStatus.CANCELED);
-
-		verify(notificationService).create(owner, reservation, NotificationType.RESERVATION_CANCELLED, "예약이 취소되었습니다.");
+	void adminCannotCancelReservationThroughStatusUpdate() {
+		assertThrows(ReservationCancellationNotAllowedException.class,
+			() -> reservationService.updateStatusByAdmin(2L, 1L, ReservationStatus.CANCELED));
+		verify(notificationService, never()).create(any(), any(), any(), any());
 	}
 
 	/** 실제 상태가 바뀌지 않은 요청은 같은 알림을 중복 생성하지 않습니다. */

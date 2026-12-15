@@ -14,6 +14,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.cleaner.be.auth.Member;
 import com.cleaner.be.auth.MemberRepository;
@@ -76,6 +77,19 @@ class ReservationSlotConcurrencyTest {
 	}
 
 	@Test
+	@Transactional
+	void multipleServiceCategoriesAreSavedOnOneReservation() {
+		var response = service.createReservation(user.getId(), new ReservationCreateRequest(
+			java.util.List.of(ServiceCategory.MATTRESS, ServiceCategory.FABRIC),
+			date.atTime(LocalTime.of(10, 0)), "주소", "예약자", "01011112222", null));
+
+		assertThat(response.serviceCategories()).containsExactly(ServiceCategory.MATTRESS, ServiceCategory.FABRIC);
+		assertThat(reservations.findById(response.id()).orElseThrow().getServiceCategories())
+			.containsExactly(ServiceCategory.MATTRESS, ServiceCategory.FABRIC);
+		assertThat(reservations.count()).isEqualTo(1);
+	}
+
+	@Test
 	void lockAppearsInAvailabilityConflictsWithBookingAndUnlockReopensSlot() {
 		service.lockSlot(admin.getId(), date, LocalTime.of(13, 0));
 		var day = service.getMonthlyAvailability(date.getYear(), date.getMonthValue()).stream()
@@ -110,7 +124,8 @@ class ReservationSlotConcurrencyTest {
 			.filter(notification -> notification.getMember().getId().equals(admin.getId())
 				|| notification.getMember().getId().equals(secondAdmin.getId())).toList();
 		assertThat(adminNotifications).hasSize(2);
-		assertThat(adminNotifications).allSatisfy(notification -> assertThat(notification.getMessage()).contains("자동 확정"));
+		assertThat(adminNotifications).allSatisfy(notification ->
+			assertThat(notification.getMessage()).isEqualTo("새 예약이 등록되었습니다."));
 		} finally { pool.shutdownNow(); }
 	}
 
@@ -164,7 +179,7 @@ class ReservationSlotConcurrencyTest {
 	}
 
 	private ReservationCreateRequest request(LocalDate date, LocalTime time) {
-		return new ReservationCreateRequest(ServiceCategory.MATTRESS, date.atTime(time), "주소", "예약자", "01011112222", null);
+		return new ReservationCreateRequest(java.util.List.of(ServiceCategory.MATTRESS), date.atTime(time), "주소", "예약자", "01011112222", null);
 	}
 
 	private void setRole(Member member, Role role) throws Exception {
