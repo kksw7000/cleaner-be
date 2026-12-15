@@ -7,6 +7,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 
+import org.hibernate.annotations.BatchSize;
+
 import com.cleaner.be.auth.Member;
 import com.cleaner.be.common.entity.BaseTimeEntity;
 
@@ -40,6 +42,7 @@ public class Reservation extends BaseTimeEntity {
 		joinColumns = @JoinColumn(name = "reservation_id"),
 		uniqueConstraints = @UniqueConstraint(name = "uk_reservation_service_categories_category",
 			columnNames = { "reservation_id", "service_category" }))
+	@BatchSize(size = 32)
 	@OrderColumn(name = "category_order")
 	@Column(name = "service_category", nullable = false, length = 30)
 	@Enumerated(EnumType.STRING)
