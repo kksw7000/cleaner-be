@@ -57,7 +57,7 @@ public class Reservation extends BaseTimeEntity {
 	@Column(name = "scheduled_time", nullable = false)
 	private LocalTime scheduledTime;
 
-	@Column(nullable = false, length = 200)
+	@Column(nullable = false, length = 511)
 	private String address;
 
 	@Column(name = "zonecode", length = 10)

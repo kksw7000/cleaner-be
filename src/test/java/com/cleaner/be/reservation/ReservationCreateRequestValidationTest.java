@@ -11,23 +11,45 @@ import com.cleaner.be.reservation.dto.ReservationCreateRequest;
 
 import jakarta.validation.Validation;
 
-/** 신규 예약 요청에서 주소와 주차 필수 항목을 검증하는지 확인합니다. */
+/** 구형 예약 요청의 호환성과 신규 구조화 주소의 필수 검증을 확인합니다. */
 class ReservationCreateRequestValidationTest {
 
 	@Test
-	void structuredAddressAndParkingAreRequiredWhenNewFieldsAreUsed() {
+	void legacyRequestWithoutStructuredFieldsRemainsValid() {
 		try (var factory = Validation.buildDefaultValidatorFactory()) {
 			var validator = factory.getValidator();
-			var validRequest = new ReservationCreateRequest(List.of(ServiceCategory.MATTRESS),
-				LocalDateTime.of(2026, 12, 25, 10, 0), "서울시 중구 세종대로 110 101동 1001호",
-				"예약자", "01012345678", null, "04524", "서울시 중구 세종대로 110",
-				"서울시 중구 태평로1가 31", "101동 1001호", false);
-			var incompleteRequest = new ReservationCreateRequest(List.of(ServiceCategory.MATTRESS),
-				LocalDateTime.of(2026, 12, 25, 10, 0), "주소", "예약자", "01012345678",
-				null, null, null, null, null, null);
+			var request = new ReservationCreateRequest(List.of(ServiceCategory.MATTRESS),
+				LocalDateTime.of(2026, 12, 25, 10, 0), "기존 주소", "예약자", "01012345678", null);
 
-			assertThat(validator.validate(validRequest)).isEmpty();
-			assertThat(validator.validate(incompleteRequest)).isNotEmpty();
+			assertThat(validator.validate(request)).isEmpty();
+		}
+	}
+
+	@Test
+	void structuredRequestAllowsMaximumCombinedAddressAndFalseParking() {
+		try (var factory = Validation.buildDefaultValidatorFactory()) {
+			var validator = factory.getValidator();
+			String roadAddress = "r".repeat(255);
+			String detailAddress = "d".repeat(255);
+			String address = roadAddress + " " + detailAddress;
+			var request = new ReservationCreateRequest(List.of(ServiceCategory.MATTRESS),
+				LocalDateTime.of(2026, 12, 25, 10, 0), address, "예약자", "01012345678",
+				null, "04524", roadAddress, null, detailAddress, false);
+
+			assertThat(address).hasSize(511);
+			assertThat(validator.validate(request)).isEmpty();
+		}
+	}
+
+	@Test
+	void partiallySuppliedStructuredAddressIsRejected() {
+		try (var factory = Validation.buildDefaultValidatorFactory()) {
+			var validator = factory.getValidator();
+			var request = new ReservationCreateRequest(List.of(ServiceCategory.MATTRESS),
+				LocalDateTime.of(2026, 12, 25, 10, 0), "주소", "예약자", "01012345678",
+				null, "04524", null, null, null, null);
+
+			assertThat(validator.validate(request)).isNotEmpty();
 		}
 	}
 }
