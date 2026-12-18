@@ -112,7 +112,7 @@ class AdminAuthorizationTest {
 		String date = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).plusDays(5).toString();
 		mockMvc.perform(post("/api/reservations").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"serviceCategories\":[\"MATTRESS\"],\"scheduledAt\":\"" + date + "T10:00:00\",\"address\":\"주소\",\"contactName\":\"관리자\",\"contactPhone\":\"01055556666\"}"))
+				.content("{\"serviceCategories\":[\"MATTRESS\"],\"scheduledAt\":\"" + date + "T10:00:00\",\"address\":\"서울시 중구 세종대로 110 101동 1001호\",\"contactName\":\"관리자\",\"contactPhone\":\"01055556666\",\"zonecode\":\"04524\",\"roadAddress\":\"서울시 중구 세종대로 110\",\"jibunAddress\":\"서울시 중구 태평로1가 31\",\"detailAddress\":\"101동 1001호\",\"parkingAvailable\":true}"))
 			.andExpect(status().isForbidden());
 	}
 

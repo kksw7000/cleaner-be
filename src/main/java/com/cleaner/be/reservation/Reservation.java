@@ -60,6 +60,21 @@ public class Reservation extends BaseTimeEntity {
 	@Column(nullable = false, length = 200)
 	private String address;
 
+	@Column(name = "zonecode", length = 10)
+	private String zonecode;
+
+	@Column(name = "road_address", length = 255)
+	private String roadAddress;
+
+	@Column(name = "jibun_address", length = 255)
+	private String jibunAddress;
+
+	@Column(name = "detail_address", length = 255)
+	private String detailAddress;
+
+	@Column(name = "parking_available")
+	private Boolean parkingAvailable;
+
 	@Column(nullable = false, length = 30)
 	private String contactName;
 
@@ -80,18 +95,30 @@ public class Reservation extends BaseTimeEntity {
 	}
 
 	/** 새 예약을 즉시 확정 상태로 저장해 승인 대기 단계를 없앱니다. */
-	public Reservation(List<ServiceCategory> serviceCategories, LocalDateTime scheduledAt, String address, String contactName,
+	public Reservation(List<ServiceCategory> serviceCategories, LocalDateTime scheduledAt, String address, String zonecode,
+		String roadAddress, String jibunAddress, String detailAddress, Boolean parkingAvailable, String contactName,
 		String contactPhone, String requestNote, Member member) {
 		this.serviceCategories = new ArrayList<>(new LinkedHashSet<>(serviceCategories));
 		this.scheduledAt = scheduledAt;
 		this.scheduledDate = scheduledAt.toLocalDate();
 		this.scheduledTime = scheduledAt.toLocalTime();
 		this.address = address;
+		this.zonecode = zonecode;
+		this.roadAddress = roadAddress;
+		this.jibunAddress = jibunAddress;
+		this.detailAddress = detailAddress;
+		this.parkingAvailable = parkingAvailable;
 		this.contactName = contactName;
 		this.contactPhone = contactPhone;
 		this.requestNote = requestNote;
 		this.member = member;
 		this.status = ReservationStatus.APPROVED;
+	}
+
+	/** 기존 내부 호출도 새 주소 필드가 없는 예약으로 계속 생성할 수 있게 유지합니다. */
+	public Reservation(List<ServiceCategory> serviceCategories, LocalDateTime scheduledAt, String address, String contactName,
+		String contactPhone, String requestNote, Member member) {
+		this(serviceCategories, scheduledAt, address, null, null, null, null, null, contactName, contactPhone, requestNote, member);
 	}
 
 	/** 기존 단일 서비스 호출도 한 항목 예약으로 계속 처리합니다. */
@@ -106,6 +133,11 @@ public class Reservation extends BaseTimeEntity {
 	public LocalDate getScheduledDate() { return scheduledDate; }
 	public LocalTime getScheduledTime() { return scheduledTime; }
 	public String getAddress() { return address; }
+	public String getZonecode() { return zonecode; }
+	public String getRoadAddress() { return roadAddress; }
+	public String getJibunAddress() { return jibunAddress; }
+	public String getDetailAddress() { return detailAddress; }
+	public Boolean getParkingAvailable() { return parkingAvailable; }
 	public String getContactName() { return contactName; }
 	public String getContactPhone() { return contactPhone; }
 	public String getRequestNote() { return requestNote; }
