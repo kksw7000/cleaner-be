@@ -68,6 +68,43 @@ class ReservationDatePolicyTest {
 			eq("예약이 완료되었습니다."));
 	}
 
+	/** 신규 주소 필드와 주차 여부가 예약 엔티티 및 생성 응답까지 유지되는지 확인합니다. */
+	@Test
+	void newAddressAndParkingFieldsArePersistedAndReturned() {
+		LocalDate futureDate = LocalDate.now(FIXED_CLOCK).plusDays(1);
+		ReservationCreateRequest request = new ReservationCreateRequest(
+			java.util.List.of(ServiceCategory.MATTRESS), futureDate.atTime(10, 0),
+			"서울시 중구 세종대로 110 101동 1001호", "예약자", "01012345678", "요청 사항",
+			"04524", "서울시 중구 세종대로 110", "서울시 중구 태평로1가 31", "101동 1001호", false);
+
+		ReservationResponse response = reservationService.createReservation(1L, request);
+
+		org.assertj.core.api.Assertions.assertThat(response.address()).isEqualTo("서울시 중구 세종대로 110 101동 1001호");
+		org.assertj.core.api.Assertions.assertThat(response.zonecode()).isEqualTo("04524");
+		org.assertj.core.api.Assertions.assertThat(response.roadAddress()).isEqualTo("서울시 중구 세종대로 110");
+		org.assertj.core.api.Assertions.assertThat(response.jibunAddress()).isEqualTo("서울시 중구 태평로1가 31");
+		org.assertj.core.api.Assertions.assertThat(response.detailAddress()).isEqualTo("101동 1001호");
+		org.assertj.core.api.Assertions.assertThat(response.parkingAvailable()).isFalse();
+		org.assertj.core.api.Assertions.assertThat(response.requestNote()).isEqualTo("요청 사항");
+	}
+
+	/** 구형 요청은 단일 주소를 유지하고 추가 주소·주차 필드는 비워 예약을 생성합니다. */
+	@Test
+	void legacyRequestPreservesItsAddressWithoutStructuredFields() {
+		LocalDate futureDate = LocalDate.now(FIXED_CLOCK).plusDays(1);
+		ReservationCreateRequest request = new ReservationCreateRequest(
+			java.util.List.of(ServiceCategory.MATTRESS), futureDate.atTime(10, 0),
+			"  기존 주소  ", "예약자", "01012345678", null);
+
+		ReservationResponse response = reservationService.createReservation(1L, request);
+
+		org.assertj.core.api.Assertions.assertThat(response.address()).isEqualTo("기존 주소");
+		org.assertj.core.api.Assertions.assertThat(response.zonecode()).isNull();
+		org.assertj.core.api.Assertions.assertThat(response.roadAddress()).isNull();
+		org.assertj.core.api.Assertions.assertThat(response.detailAddress()).isNull();
+		org.assertj.core.api.Assertions.assertThat(response.parkingAvailable()).isNull();
+	}
+
 	/** 오늘 현재 시각과 같거나 지난 시간, 지원하지 않는 시간은 차단합니다. */
 	@Test
 	void todayCurrentOrPastTimeAndUnsupportedTimeAreRejected() {

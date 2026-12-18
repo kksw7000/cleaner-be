@@ -78,14 +78,22 @@ class ReservationSlotConcurrencyTest {
 
 	@Test
 	@Transactional
-	void multipleServiceCategoriesAreSavedOnOneReservation() {
+	void reservationAddressAndParkingFieldsAreSavedAlongsideMultipleCategories() {
 		var response = service.createReservation(user.getId(), new ReservationCreateRequest(
 			java.util.List.of(ServiceCategory.MATTRESS, ServiceCategory.FABRIC),
-			date.atTime(LocalTime.of(10, 0)), "주소", "예약자", "01011112222", null));
+			date.atTime(LocalTime.of(10, 0)), "서울시 중구 세종대로 110 101동 1001호", "예약자", "01011112222", "요청 사항",
+			"04524", "서울시 중구 세종대로 110", "서울시 중구 태평로1가 31", "101동 1001호", false));
 
 		assertThat(response.serviceCategories()).containsExactly(ServiceCategory.MATTRESS, ServiceCategory.FABRIC);
-		assertThat(reservations.findById(response.id()).orElseThrow().getServiceCategories())
+		Reservation saved = reservations.findById(response.id()).orElseThrow();
+		assertThat(saved.getServiceCategories())
 			.containsExactly(ServiceCategory.MATTRESS, ServiceCategory.FABRIC);
+		assertThat(saved.getAddress()).isEqualTo("서울시 중구 세종대로 110 101동 1001호");
+		assertThat(saved.getZonecode()).isEqualTo("04524");
+		assertThat(saved.getRoadAddress()).isEqualTo("서울시 중구 세종대로 110");
+		assertThat(saved.getJibunAddress()).isEqualTo("서울시 중구 태평로1가 31");
+		assertThat(saved.getDetailAddress()).isEqualTo("101동 1001호");
+		assertThat(saved.getParkingAvailable()).isFalse();
 		assertThat(reservations.count()).isEqualTo(1);
 	}
 

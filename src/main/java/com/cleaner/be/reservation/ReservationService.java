@@ -69,8 +69,16 @@ public class ReservationService {
 			throw new ReservationDateUnavailableException();
 		}
 		try {
+			String zonecode = normalizeNullableText(request.zonecode());
+			String roadAddress = normalizeNullableText(request.roadAddress());
+			String jibunAddress = normalizeNullableText(request.jibunAddress());
+			String detailAddress = normalizeNullableText(request.detailAddress());
+			// 새 주소 정보가 있으면 기존 address 컬럼에도 전체 주소를 남겨 구버전 조회 화면과 호환합니다.
+			String address = roadAddress == null ? request.address().trim() : roadAddress + " " + detailAddress;
 			Reservation reservation = reservationRepository.saveAndFlush(new Reservation(request.serviceCategories(), request.scheduledAt(),
-				request.address().trim(), request.contactName().trim(), request.contactPhone().trim(), normalizeNote(request.requestNote()), member));
+				address, zonecode, roadAddress, jibunAddress, detailAddress,
+				request.parkingAvailable(), request.contactName().trim(), request.contactPhone().trim(),
+				normalizeNote(request.requestNote()), member));
 			notificationService.create(member, reservation, NotificationType.RESERVATION_APPROVED, "예약이 완료되었습니다.");
 			memberRepository.findAllByRole(Role.ADMIN).forEach(admin -> notificationService.create(admin, reservation,
 				NotificationType.RESERVATION_RECEIVED, "새 예약이 등록되었습니다."));
@@ -352,10 +360,18 @@ public class ReservationService {
 		return requestNote.trim();
 	}
 
+	/** 주소의 선택 필드는 앞뒤 공백을 제거하고 빈 문자열 대신 null로 저장합니다. */
+	private String normalizeNullableText(String value) {
+		if (value == null || value.isBlank()) return null;
+		return value.trim();
+	}
+
 	/** 엔티티와 회원 정보를 API 응답으로 옮겨 JPA 프록시와 내부 구조가 외부에 노출되지 않게 합니다. */
 	private ReservationResponse toResponse(Reservation reservation) {
 		return new ReservationResponse(reservation.getId(), List.copyOf(reservation.getServiceCategories()), reservation.getScheduledAt(),
-			reservation.getAddress(), reservation.getContactName(), reservation.getContactPhone(), reservation.getRequestNote(),
+			reservation.getAddress(), reservation.getZonecode(), reservation.getRoadAddress(), reservation.getJibunAddress(),
+			reservation.getDetailAddress(), reservation.getParkingAvailable(), reservation.getContactName(),
+			reservation.getContactPhone(), reservation.getRequestNote(),
 			reservation.getStatus(), reservation.getMember().getId(), reservation.getMember().getName(), reservation.getCreatedAt(),
 			reservation.getUpdatedAt());
 	}
