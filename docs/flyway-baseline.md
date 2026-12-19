@@ -1,25 +1,34 @@
-# 기존 DB Flyway Baseline 절차
+# Flyway Migration 규칙
 
-## 기준 버전
+## 절대 규칙
 
-기존 DB의 기준 버전은 `3`으로 정합니다. 이 버전은 `V0_1` 회원 테이블, `V1`의 회원 권한과 게시글·댓글 테이블, `V2`의 회원 정지 여부, `V3` 예약 테이블까지 모두 반영된 현재 스키마를 의미합니다.
+1. `src/main/resources/db/migration`의 **기존 migration 파일은 수정, 이름 변경, 삭제하지 않습니다.** 이미 DB에 적용됐을 수 있고, 내용이 바뀌면 체크섬 불일치(`Migration checksum mismatch`)로 배포가 실패합니다.
+2. 스키마를 바꿀 때는 **항상 새 버전 파일을 추가**합니다. 번호는 현재 가장 큰 버전 다음 번호를 씁니다. (예: 마지막이 V16이면 `V17__설명.sql`)
+3. 이미 적용된 migration의 오류를 고치고 싶을 때도 기존 파일을 고치지 않고, 보정용 새 migration을 만듭니다.
+4. 버전 번호는 중복되거나 건너뛰지 않게 합니다. 브랜치 병합 시 번호가 겹치면 나중에 병합하는 쪽이 번호를 올립니다.
 
-`spring.flyway.baseline-on-migrate`는 `false`로 유지합니다. 새 DB는 모든 migration을 실행하고, 기존 DB는 아래 사전 점검과 일회성 baseline을 배포 전에 완료해야 합니다. baseline은 스키마를 생성하거나 수정하지 않고 Flyway 이력만 기록합니다.
+## 설정
 
-## 배포 전 절차
+- `spring.flyway.baseline-on-migrate`는 `false`로 유지합니다.
+- JPA `ddl-auto`는 `validate`를 유지합니다. 스키마 변경은 Flyway로만 합니다.
+- DB 접속 정보는 환경변수 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`로만 받고, 코드나 문서에 값을 직접 쓰지 않습니다.
 
-1. 대상 DB와 스키마를 확인하고 백업합니다. `flyway_schema_history`가 이미 있으면 baseline하지 말고 Flyway 이력을 점검합니다.
-2. 이력이 없는 기존 DB라면 실제 스키마가 `V3` 결과와 일치하는지 확인합니다. 최소한 `members`의 `role`, `suspended`, `boards`, `comments`, `reservations`와 각 migration에 정의된 제약 조건 및 인덱스가 모두 있어야 합니다. JPA의 `ddl-auto: validate`는 테이블을 생성하지 않으므로, 테이블 존재를 추정 근거로 사용하지 않습니다.
-3. DB가 `V3`와 정확히 일치하는 경우에만 Flyway CLI를 프로젝트 루트에서 실행합니다. 연결 인자는 배포 환경의 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`에 해당하는 값을 사용하고, 비밀번호를 문서나 명령 이력에 직접 기록하지 않습니다.
+## DB 상태별 처리
 
-```text
-flyway -url=<DB_URL> -user=<DB_USERNAME> -password=<DB_PASSWORD> -locations=filesystem:src/main/resources/db/migration -baselineVersion=3 -baselineDescription="existing schema at V3" baseline
-```
+- **빈 DB:** 앱 시작 시 모든 migration이 순서대로 적용됩니다. baseline은 실행하지 않습니다.
+- **Flyway 이력(`flyway_schema_history`)이 있는 DB:** baseline을 실행하지 않습니다. 이력과 실제 스키마가 다르면 원인을 먼저 찾습니다.
+- **Flyway 이력이 없는 기존 DB:** 임의로 baseline하지 말고 반드시 사용자에게 먼저 확인합니다. 실제 스키마가 어느 버전 결과와 정확히 일치하는지 검증된 경우에만 사용자 승인 후 baseline합니다.
 
-4. `flyway info`로 기준 버전 `3`이 기록됐는지 확인한 뒤 애플리케이션을 배포합니다. 이 일회성 baseline은 대상 DB마다 한 번만 수행합니다.
+## 체크섬 불일치가 발생했을 때
 
-## 예외 처리
+AI가 임의로 `flyway repair`, `flyway_schema_history` 직접 수정, 스키마 삭제를 하지 않습니다. 아래 순서로 사용자에게 안내만 합니다.
 
-- 빈 DB에는 baseline 명령을 실행하지 않습니다. 애플리케이션이 `V0_1`부터 `V3`까지 순서대로 적용합니다.
-- 기존 DB가 `V3`와 다르면 버전 `3`으로 baseline하지 않습니다. 누락된 migration을 적용하거나 스키마를 먼저 정합화한 뒤 다시 확인합니다. 일부 테이블만 있다는 이유로 기준 버전을 추정하지 않습니다.
-- 기존 DB에 Flyway 이력이 이미 있으면 baseline하지 않습니다. 이력과 실제 스키마 불일치 원인을 먼저 해결합니다.
+1. `git log -- src/main/resources/db/migration/V<번호>__*.sql`로 해당 파일이 수정된 이력을 확인합니다.
+2. 수정된 내용이 DB에 반영됐는지 확인합니다.
+3. 가능하면 파일을 원래 내용으로 되돌리고, 바꾸려던 내용은 새 버전 파일로 옮깁니다.
+4. 되돌릴 수 없을 때만, 사용자가 백업을 만든 뒤 repair나 체크섬 갱신을 직접 실행하도록 안내합니다.
+
+## 작업 전 체크리스트
+
+- migration 폴더에서 변경된 파일이 **새로 추가된 파일뿐**인지 확인합니다. (`git diff --name-status`에서 `A`만 허용, `M`/`D`/`R`은 경고)
+- 새 migration의 버전 번호가 기존 최대 번호보다 큰지 확인합니다.
