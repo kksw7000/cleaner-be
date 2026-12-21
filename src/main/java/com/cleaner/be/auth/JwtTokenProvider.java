@@ -53,6 +53,7 @@ public class JwtTokenProvider {
 			accessToken,
 			"Bearer",
 			accessTokenValidity.toSeconds(),
+			member.getEmail(),
 			member.getName(),
 			member.getRole()
 		), refreshToken);

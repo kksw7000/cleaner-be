@@ -2,11 +2,17 @@ package com.cleaner.be.auth;
 
 import java.util.Map;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.cleaner.be.board.BoardAccessDeniedException;
 import com.cleaner.be.board.BoardNotFoundException;
@@ -33,6 +39,8 @@ import jakarta.validation.ConstraintViolationException;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+	private static final Logger LOGGER = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
 	/** 요청 본문 검증 실패 시 첫 번째 필드 오류를 클라이언트가 안내할 수 있도록 반환합니다. */
 	@ExceptionHandler(MethodArgumentNotValidException.class)
 	@ResponseStatus(HttpStatus.BAD_REQUEST)
@@ -49,6 +57,37 @@ public class GlobalExceptionHandler {
 	@ResponseStatus(HttpStatus.CONFLICT)
 	public Map<String, String> handleDuplicateEmail() {
 		return Map.of("message", "중복된 이메일입니다.");
+	}
+
+	/** 이메일이 기존 회원과 일치하면 자동 연결 없이 기존 로그인 방식을 안내합니다. */
+	@ExceptionHandler(OAuthEmailAlreadyRegisteredException.class)
+	@ResponseStatus(HttpStatus.CONFLICT)
+	public Map<String, String> handleOAuthEmailAlreadyRegistered() {
+		return Map.of(
+			"code", "OAUTH_EMAIL_EXISTS",
+			"message", "이미 가입된 계정입니다. 기존 로그인 방식으로 로그인해 주세요."
+		);
+	}
+
+	/** 지원하지 않는 제공자 요청을 400으로 반환하고 서버 내부 예외로 오인되지 않게 합니다. */
+	@ExceptionHandler(UnsupportedOAuthProviderException.class)
+	@ResponseStatus(HttpStatus.BAD_REQUEST)
+	public Map<String, String> handleUnsupportedOAuthProvider() {
+		return Map.of("message", "지원하지 않는 로그인 제공자입니다.");
+	}
+
+	/** OAuth 설정 누락 또는 Google 장애를 인증 오류와 구분해 재시도 가능한 503으로 반환합니다. */
+	@ExceptionHandler(OAuthProviderUnavailableException.class)
+	@ResponseStatus(HttpStatus.SERVICE_UNAVAILABLE)
+	public Map<String, String> handleOAuthProviderUnavailable() {
+		return Map.of("message", "소셜 로그인을 일시적으로 사용할 수 없습니다.");
+	}
+
+	/** DB 제약조건 충돌을 일반 메시지로 바꿔 SQL과 내부 스키마 정보를 응답에서 제외합니다. */
+	@ExceptionHandler(DataIntegrityViolationException.class)
+	@ResponseStatus(HttpStatus.CONFLICT)
+	public Map<String, String> handleDataIntegrityViolation() {
+		return Map.of("message", "요청한 정보가 기존 데이터와 충돌합니다.");
 	}
 
 	/** 전화번호 중복 예외를 가입 요청의 충돌 상태로 변환합니다. */
@@ -143,4 +182,20 @@ public class GlobalExceptionHandler {
 		return Map.of("message", exception.getMessage());
 	}
 
+	/** 프레임워크 상태 예외의 내부 reason을 숨기고 요청 상태에 맞는 안전한 문구만 반환합니다. */
+	@ExceptionHandler(ResponseStatusException.class)
+	public ResponseEntity<Map<String, String>> handleResponseStatusException(ResponseStatusException exception) {
+		String message = exception.getStatusCode().is5xxServerError()
+			? "서비스를 일시적으로 사용할 수 없습니다."
+			: "요청을 처리할 수 없습니다.";
+		return ResponseEntity.status(exception.getStatusCode()).body(Map.of("message", message));
+	}
+
+	/** DB 오류의 클래스만 기록하고 SQL·바인딩 값·개인정보를 로그와 응답에서 제외합니다. */
+	@ExceptionHandler(DataAccessException.class)
+	@ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
+	public Map<String, String> handleDatabaseFailure(DataAccessException exception) {
+		LOGGER.error("Database request failed. exceptionType={}", exception.getClass().getName());
+		return Map.of("message", "요청을 처리할 수 없습니다.");
+	}
 }

@@ -7,6 +7,7 @@ public record TokenResponse(
 	String accessToken,
 	String tokenType,
 	long accessTokenExpiresIn,
+	String email,
 	String name,
 	Role role
 ) {

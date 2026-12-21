@@ -78,8 +78,7 @@ public class BoardService {
 				board.increaseViewCount();
 			}
 		}
-		List<CommentResponse> comments = commentRepository.findByBoardIdOrderByCreatedAtAsc(boardId).stream()
-			.map(this::toCommentResponse).toList();
+		List<CommentResponse> comments = getCommentResponses(boardId);
 		return toBoardResponse(board, comments);
 	}
 
@@ -92,8 +91,7 @@ public class BoardService {
 		validateAuthor(board.getAuthor(), member, new BoardAccessDeniedException());
 		validateNoticePermission(member, request.notice());
 		board.update(request.title().trim(), request.content().trim(), request.notice());
-		List<CommentResponse> comments = commentRepository.findByBoardIdOrderByCreatedAtAsc(boardId).stream()
-			.map(this::toCommentResponse).toList();
+		List<CommentResponse> comments = getCommentResponses(boardId);
 		return toBoardResponse(board, comments);
 	}
 
@@ -161,6 +159,11 @@ public class BoardService {
 	/** 존재하지 않는 게시글 ID는 게시글 전용 예외로 변환합니다. */
 	private Board findBoard(Long boardId) {
 		return boardRepository.findById(boardId).orElseThrow(BoardNotFoundException::new);
+	}
+
+	private List<CommentResponse> getCommentResponses(Long boardId) {
+		return commentRepository.findByBoardIdOrderByCreatedAtAsc(boardId).stream()
+			.map(this::toCommentResponse).toList();
 	}
 
 	/** 회원이 탈퇴했거나 잘못된 ID인 경우 권한 오류로 처리합니다. */

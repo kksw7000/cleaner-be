@@ -9,7 +9,14 @@ spring:
     url: ${DB_URL}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
+    hikari:
+      data-source-properties:
+        sslmode: ${DB_SSL_MODE:verify-full}
   flyway:
+    enabled: ${FLYWAY_ENABLED:false}
+    url: ${FLYWAY_DB_URL:${DB_URL:}}
+    user: ${FLYWAY_DB_USERNAME:${DB_USERNAME:}}
+    password: ${FLYWAY_DB_PASSWORD:${DB_PASSWORD:}}
     baseline-version: 3
     baseline-on-migrate: false
     # 프로필별 경로에서 빠진 반복 및 미래 버전 마이그레이션을 무시하므로 누락 여부를 별도로 확인해야 합니다.
@@ -19,6 +26,7 @@ spring:
     postgresql:
       transactional-lock: false
   jpa:
+    show-sql: false
     hibernate:
       ddl-auto: validate
     open-in-view: false
@@ -41,3 +49,14 @@ google:
 
 server:
   port: ${PORT:8080}
+  error:
+    include-exception: false
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+
+logging:
+  level:
+    org.hibernate.SQL: OFF
+    org.hibernate.orm.jdbc.bind: OFF
+    org.springframework.jdbc.core: OFF

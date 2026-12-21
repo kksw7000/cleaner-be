@@ -13,22 +13,27 @@
 ```java
 package com.cleaner.be.auth.dto;
 
-/** 클라이언트 localStorage에 저장할 로그인 결과입니다. Refresh Token은 HTTP 전용 쿠키로 전달합니다. */
+import com.cleaner.be.auth.Role;
+
+/** 클라이언트 세션에 저장할 로그인 결과이며 Refresh Token은 HTTP 전용 쿠키로 분리합니다. */
 public record TokenResponse(
 	String accessToken,
 	String tokenType,
-	long accessTokenExpiresIn
+	long accessTokenExpiresIn,
+	String email,
+	String name,
+	Role role
 ) {
 }
 ```
 
 ## 3. 줄별 구성과 문법 읽기
 
-`accessToken`, `tokenType`, `accessTokenExpiresIn`(초 단위 long) 3개 record component가 자동 constructor/accessors를 만듭니다. Refresh Token component는 없습니다.
+`accessToken`, `tokenType`, `accessTokenExpiresIn`(초 단위 long), `email`, `name`, `role` record component가 자동 constructor/accessors를 만듭니다. Refresh Token component는 없습니다.
 
 ## 4. 메서드별 목적·입력·처리 순서·호출·결과·예외
 
-명시 메서드 없음. compiler-generated accessor만 사용하며 발급·만료 계산은 JwtTokenProvider가 수행합니다.
+명시 메서드 없음. compiler-generated accessor만 사용하며 발급·만료 계산은 JwtTokenProvider가 수행하고, 프런트는 email/name/role로 로그인 상태를 초기화합니다.
 
 ## 5. 실제 실행 흐름
 
@@ -44,7 +49,7 @@ Java record, API 응답 DTO, Bearer type, 초 단위 만료 표현, body/cookie 
 
 ## 8. 코드에 충실한 예시
 
-응답 body는 accessToken, `Bearer`, 만료 초를 가질 수 있고 Refresh Token은 Set-Cookie 헤더에 전달됩니다. 실제 값은 생략합니다.
+응답 body는 Access Token, 만료 초, 회원 이메일·이름·권한을 포함하고 Refresh Token은 Set-Cookie 헤더에 전달됩니다. 실제 값은 생략합니다.
 
 ## 9. 요약
 

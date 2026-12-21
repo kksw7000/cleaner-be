@@ -1,5 +1,7 @@
 package com.cleaner.be.auth;
 
+import java.util.Locale;
+
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,7 +32,7 @@ public class AuthService {
 	@Transactional
 	public SignupResponse signup(SignupRequest request) {
 		// 대소문자와 앞뒤 공백 차이로 같은 이메일을 여러 번 가입하지 못하게 합니다.
-		String email = request.email().trim().toLowerCase();
+		String email = request.email().trim().toLowerCase(Locale.ROOT);
 		if (memberRepository.findByEmail(email).isPresent()) {
 			throw new DuplicateEmailException();
 		}
@@ -58,7 +60,7 @@ public class AuthService {
 	@Transactional(readOnly = true)
 	public LoginResponse login(LoginRequest request) {
 		// 회원가입 때와 같은 방식으로 이메일의 공백과 대소문자 차이를 제거합니다.
-		String email = request.email().trim().toLowerCase();
+		String email = request.email().trim().toLowerCase(Locale.ROOT);
 		Member member = memberRepository.findByEmail(email)
 			.orElseThrow(InvalidCredentialsException::new);
 

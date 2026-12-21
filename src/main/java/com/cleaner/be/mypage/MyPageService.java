@@ -1,5 +1,7 @@
 package com.cleaner.be.mypage;
 
+import java.util.Locale;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -49,7 +51,7 @@ public class MyPageService {
 		Member member = memberRepository.findById(memberId)
 			.orElseThrow(InvalidCredentialsException::new);
 		// 가입 처리와 같은 기준을 적용해 조회·로그인에 사용되는 이메일 형식을 일관되게 유지합니다.
-		String email = request.email().trim().toLowerCase();
+		String email = request.email().trim().toLowerCase(Locale.ROOT);
 		String phoneNumber = request.phoneNumber().replaceAll("[^0-9]", "");
 
 		if (!member.getEmail().equals(email) && memberRepository.findByEmail(email).isPresent()) {

@@ -20,8 +20,8 @@ public class RefreshTokenSession {
 	@Column(name = "member_id", nullable = false)
 	private Long memberId;
 
-	@Column(name = "current_token_id", nullable = false)
-	private UUID currentTokenId;
+	@Column(name = "current_token_hash", nullable = false, length = 64)
+	private String currentTokenHash;
 
 	@Column(name = "expires_at", nullable = false)
 	private Instant expiresAt;
@@ -32,17 +32,17 @@ public class RefreshTokenSession {
 	protected RefreshTokenSession() {
 	}
 
-	/** 새 로그인 세션의 첫 Refresh Token을 저장합니다. */
-	public RefreshTokenSession(UUID familyId, Long memberId, UUID currentTokenId, Instant expiresAt) {
+	/** 새 로그인 세션의 Refresh Token 해시를 저장해 원문이 DB에 남지 않게 합니다. */
+	public RefreshTokenSession(UUID familyId, Long memberId, String currentTokenHash, Instant expiresAt) {
 		this.familyId = familyId;
 		this.memberId = memberId;
-		this.currentTokenId = currentTokenId;
+		this.currentTokenHash = currentTokenHash;
 		this.expiresAt = expiresAt;
 	}
 
-	/** 토큰을 회전해 현재 토큰 식별자와 세션 만료 시각을 갱신합니다. */
-	public void rotate(UUID nextTokenId, Instant nextExpiresAt) {
-		this.currentTokenId = nextTokenId;
+	/** 토큰을 회전해 현재 해시와 세션 만료 시각을 갱신합니다. */
+	public void rotate(String nextTokenHash, Instant nextExpiresAt) {
+		this.currentTokenHash = nextTokenHash;
 		this.expiresAt = nextExpiresAt;
 	}
 
@@ -59,8 +59,8 @@ public class RefreshTokenSession {
 		return memberId;
 	}
 
-	public UUID getCurrentTokenId() {
-		return currentTokenId;
+	public String getCurrentTokenHash() {
+		return currentTokenHash;
 	}
 
 	public Instant getExpiresAt() {

@@ -1,5 +1,6 @@
 package com.cleaner.be.auth;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -29,7 +30,7 @@ class AuthControllerSessionTest {
 		RefreshTokenService refreshTokenService = mock(RefreshTokenService.class);
 		JwtTokenProvider tokenProvider = mock(JwtTokenProvider.class);
 		Member member = mock(Member.class);
-		TokenResponse tokens = new TokenResponse("access", "Bearer", 1800L, "test-user", Role.USER);
+		TokenResponse tokens = new TokenResponse("access", "Bearer", 1800L, "login@example.com", "test-user", Role.USER);
 		LoginRequest request = new LoginRequest("login@example.com", "Password!1");
 		when(authService.login(request)).thenReturn(new LoginResponse(1L, "login@example.com", "name"));
 		when(authService.getMember(1L)).thenReturn(member);
@@ -44,6 +45,7 @@ class AuthControllerSessionTest {
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"email\":\"login@example.com\",\"password\":\"Password!1\"}"))
 			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.email").value("login@example.com"))
 			.andExpect(jsonPath("$.name").value("test-user"))
 			.andExpect(jsonPath("$.role").value("USER"))
 			.andExpect(cookie().exists("refresh_token"));
@@ -73,7 +75,7 @@ class AuthControllerSessionTest {
 	void cookieAuthenticationEndpointsAcceptConfiguredOrigin() throws Exception {
 		RefreshTokenService refreshTokenService = mock(RefreshTokenService.class);
 		JwtTokenProvider tokenProvider = mock(JwtTokenProvider.class);
-		TokenResponse tokens = new TokenResponse("access", "Bearer", 1800L, "test-user", Role.USER);
+		TokenResponse tokens = new TokenResponse("access", "Bearer", 1800L, "login@example.com", "test-user", Role.USER);
 		when(refreshTokenService.rotate("refresh")).thenReturn(java.util.Optional.of(new IssuedTokens(tokens, "next-refresh")));
 		when(tokenProvider.getRefreshTokenValiditySeconds()).thenReturn(1209600L);
 		AuthController controller = new AuthController(mock(AuthService.class), mock(OAuthService.class),
@@ -86,4 +88,18 @@ class AuthControllerSessionTest {
 			.andExpect(status().isOk())
 			.andExpect(cookie().exists("refresh_token"));
 	}
+
+	/** 탈퇴는 JWT 인증 principal의 회원 ID만 사용하고 인증 정보가 없으면 거부합니다. */
+	@Test
+	void withdrawRequiresAuthenticatedMemberId() {
+		AuthService authService = mock(AuthService.class);
+		AuthController controller = new AuthController(authService, mock(OAuthService.class),
+			mock(RefreshTokenService.class), mock(JwtTokenProvider.class), true, "Strict", "http://localhost:3000");
+
+		assertThatThrownBy(() -> controller.withdraw(null)).isInstanceOf(InvalidCredentialsException.class);
+
+		controller.withdraw(42L);
+		verify(authService).withdraw(42L);
+	}
+
 }

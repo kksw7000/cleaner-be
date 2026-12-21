@@ -12,16 +12,22 @@
 DB_URL=jdbc:postgresql://localhost:5432/데이터베이스명
 DB_USERNAME=PostgreSQL_사용자명
 DB_PASSWORD=PostgreSQL_비밀번호
+DB_SSL_MODE=disable
 JWT_SECRET=Base64로_인코딩한_32바이트_이상의_비밀키
 JWT_REFRESH_COOKIE_SECURE=false
 JWT_REFRESH_COOKIE_SAME_SITE=Lax
 CORS_ALLOWED_ORIGINS=http://localhost:3000
-# 소셜 로그인 연동 시에만 설정
+FLYWAY_ENABLED=true
+# Google OAuth 설정
 # GOOGLE_CLIENT_ID=Google_OAuth_클라이언트_ID
 # GOOGLE_CLIENT_SECRET=Google_OAuth_클라이언트_시크릿
 ```
 
-`JWT_SECRET`은 Base64 형식이어야 하며 디코딩한 값이 최소 32바이트여야 합니다. 로컬 HTTP 환경에서는 refresh 쿠키의 `JWT_REFRESH_COOKIE_SECURE`를 `false`로 설정하고, HTTPS 환경에서는 `true`로 설정합니다. 현재 소셜 로그인 제공자 검증과 결제 연동은 구현되어 있지 않으므로 해당 설정은 테스트 배포에 필요하지 않습니다. 소셜 로그인을 연동할 때 Google OAuth 클라이언트 정보를 Google Cloud Console에서 발급해 설정합니다.
+`JWT_SECRET`은 Base64 형식이어야 하며 디코딩한 값이 최소 32바이트여야 합니다. 로컬 HTTP 환경에서는 refresh 쿠키의 `JWT_REFRESH_COOKIE_SECURE`를 `false`로 설정하고, HTTPS 환경에서는 `true`로 설정합니다. Google 로그인을 사용하려면 Google Cloud Console에서 OAuth 클라이언트를 만들고 `GOOGLE_CLIENT_ID`를 설정합니다. Client Secret은 서버 환경에만 보관하며 프런트엔드에 전달하지 않습니다.
+
+운영 Neon 연결은 JDBC URL에 `sslmode=verify-full`을 지정합니다. JDBC 드라이버는 URL에 `sslmode`가 명시되면 `DB_SSL_MODE` 속성보다 URL 값을 우선하므로, 기존 `sslmode=require`는 반드시 `verify-full`로 바꿔야 합니다. `require`는 TLS 연결만 요구하고 서버 인증서와 호스트명은 검증하지 않습니다. 로컬 Docker PostgreSQL은 TLS를 설정하지 않으므로 Compose에서만 `DB_SSL_MODE=disable`을 사용합니다.
+
+운영에서는 런타임 앱 계정과 Flyway 마이그레이션 계정을 분리합니다. Flyway는 기본 비활성화이며 런타임 배포에는 `DB_USERNAME`/`DB_PASSWORD`로 DML 권한만 가진 앱 계정을 지정합니다. 별도 배포 마이그레이션 작업에는 앱 데이터소스용 `DB_*` 설정과 함께 `FLYWAY_ENABLED=true`, `FLYWAY_DB_URL`, `FLYWAY_DB_USERNAME`, `FLYWAY_DB_PASSWORD`를 지정합니다. Neon 소유자 계정은 마이그레이션 작업에만 사용하고, 앱 계정에는 필요한 테이블의 DML 및 시퀀스 권한만 부여합니다. 로컬 Docker Compose는 Flyway를 활성화하며 단일 로컬 계정을 사용할 수 있습니다.
 
 `CORS_ALLOWED_ORIGINS`에는 프론트엔드 origin을 쉼표로 구분해 입력합니다. 배포 환경에서는 실제 프론트엔드 주소로 바꾸며, credentials를 사용하는 요청을 위해 와일드카드(`*`) 대신 정확한 origin을 지정합니다. CORS 허용 헤더에는 JWT `Authorization`과 비로그인 방문자 중복 조회 방지용 `X-Visitor-Id`가 포함됩니다.
 
@@ -81,10 +87,12 @@ docker compose up --build
 docker compose down
 ```
 
-이미지 빌드에서는 `.env`를 제외하므로 비밀 값이 컨테이너 이미지에 포함되지 않습니다. Render 배포에서는 Root Directory를 `cleaner-be`, Runtime을 `Docker`로 선택하고, `.env`의 필요한 값을 Render 환경 변수에 따로 등록합니다. 운영 DB는 Compose의 로컬 PostgreSQL 대신 관리형 PostgreSQL을 연결하세요.
+이미지 빌드에서는 `.env`를 제외하므로 비밀 값이 컨테이너 이미지에 포함되지 않습니다. Render 배포에서는 Root Directory를 `cleaner-be`, Runtime을 `Docker`로 선택하고, `.env`의 필요한 값을 Render 환경 변수에 따로 등록합니다. 운영 DB는 Compose의 로컬 PostgreSQL 대신 관리형 PostgreSQL을 연결하고, 런타임 앱 계정과 Flyway 계정은 배포 작업별로 분리하세요.
 
 ## Refresh Token 보안
 
-로그인과 OAuth 로그인은 Refresh Token 세션을 데이터베이스에 저장합니다. 갱신 요청은 세션의 현재 토큰만 한 번 사용할 수 있으며, 이전 토큰 재사용이 감지되면 해당 로그인 세션을 폐기합니다. Access Token도 같은 세션에 연결되어 로그아웃이나 재사용 감지 후 서버에서 거부됩니다. Flyway가 `refresh_token_sessions` 테이블을 자동 생성합니다.
+로그인과 OAuth 로그인은 Refresh Token의 SHA-256 해시만 데이터베이스에 저장합니다. 갱신 요청은 현재 해시와 일치하는 토큰만 한 번 사용할 수 있으며, 이전 토큰 재사용이 감지되면 해당 로그인 세션을 폐기합니다. Access Token도 같은 세션에 연결되어 로그아웃이나 재사용 감지 후 서버에서 거부됩니다. 새 Flyway 마이그레이션은 기존 세션의 토큰 해시를 복구할 수 없으므로 기존 Refresh Token 세션을 모두 비웁니다. 배포 후 기존 로그인 사용자는 다시 로그인해야 합니다.
+
+소셜 계정은 `oauth_identities` 테이블에서 제공자와 제공자 사용자 ID의 조합으로 식별합니다. 이메일이 기존 회원과 일치하면 자동 연결하지 않고 로그인을 거부하므로, 기존 가입 방식으로 로그인해야 합니다.
 
 쿠키 인증을 사용하는 갱신·로그아웃 요청에는 설정된 `CORS_ALLOWED_ORIGINS`와 일치하는 `Origin` 헤더가 필요합니다. 이 기능 배포 후에는 서버 세션 기록이 없는 기존 토큰을 더 이상 사용할 수 없으므로, 기존 로그인 사용자는 다시 로그인해야 합니다.
