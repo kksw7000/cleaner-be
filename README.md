@@ -29,6 +29,8 @@ FLYWAY_ENABLED=true
 
 운영에서는 런타임 앱 계정과 Flyway 마이그레이션 계정을 분리합니다. Flyway는 기본 비활성화이며 런타임 배포에는 `DB_USERNAME`/`DB_PASSWORD`로 DML 권한만 가진 앱 계정을 지정합니다. 별도 배포 마이그레이션 작업에는 앱 데이터소스용 `DB_*` 설정과 함께 `FLYWAY_ENABLED=true`, `FLYWAY_DB_URL`, `FLYWAY_DB_USERNAME`, `FLYWAY_DB_PASSWORD`를 지정합니다. Neon 소유자 계정은 마이그레이션 작업에만 사용하고, 앱 계정에는 필요한 테이블의 DML 및 시퀀스 권한만 부여합니다. 로컬 Docker Compose는 Flyway를 활성화하며 단일 로컬 계정을 사용할 수 있습니다.
 
+운영 배포는 CI 테스트·빌드 통과 후, 런타임 앱을 시작하기 전에 별도 마이그레이션 작업이 성공하도록 구성합니다. 마이그레이션 작업이 `FLYWAY_DB_URL`로 적용하는 DB와 스키마가 런타임의 `DB_URL` 대상과 같은지 확인하고, `flyway_schema_history`에 새 버전이 기록되며 필수 테이블과 컬럼이 존재할 때만 새 앱 버전을 기동합니다. 마이그레이션이 실패하거나 대상이 다르면 배포를 중단합니다. 런타임 앱에서는 `FLYWAY_ENABLED=false`를 유지하고, 스키마 검증 설정을 `update`나 `create`로 바꾸지 않습니다.
+
 `CORS_ALLOWED_ORIGINS`에는 프론트엔드 origin을 쉼표로 구분해 입력합니다. 배포 환경에서는 실제 프론트엔드 주소로 바꾸며, credentials를 사용하는 요청을 위해 와일드카드(`*`) 대신 정확한 origin을 지정합니다. CORS 허용 헤더에는 JWT `Authorization`과 비로그인 방문자 중복 조회 방지용 `X-Visitor-Id`가 포함됩니다.
 
 ## 백엔드 실행
