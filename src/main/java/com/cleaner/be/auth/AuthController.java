@@ -9,8 +9,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -102,28 +101,24 @@ public class AuthController {
 	 * Refresh Token 쿠키의 만료 시간을 0으로 내려 브라우저에서 제거하고, 클라이언트는 응답 후 localStorage의 Access Token을 삭제해야 합니다.
 	 */
 	@PostMapping("/logout")
-	@ResponseStatus(HttpStatus.NO_CONTENT)
 	public ResponseEntity<Void> logout(@CookieValue(name = "refresh_token", required = false) String refreshToken,
 		@RequestHeader(value = HttpHeaders.ORIGIN, required = false) String origin) {
 		validateCookieRequestOrigin(origin);
 		refreshTokenService.revoke(refreshToken);
-		ResponseCookie expiredCookie = ResponseCookie.from("refresh_token", "")
-			.httpOnly(true).secure(refreshCookieSecure).sameSite(refreshCookieSameSite).path("/api/auth").maxAge(0).build();
-		return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE, expiredCookie.toString()).build();
+		return ResponseEntity.noContent()
+			.header(HttpHeaders.SET_COOKIE, refreshCookie("", 0).toString())
+			.build();
 	}
 
 	/**
-	 * JWT 필터가 남긴 SecurityContext의 회원 ID를 사용해 현재 사용자의 계정을 삭제합니다.
-	 * 다른 사용자의 ID를 전달할 수 없으며, 성공 시 204 응답을 반환합니다.
+	 * JWT 필터가 인증 principal로 제공한 회원 ID만 사용해 현재 사용자의 계정을 삭제합니다.
+	 * principal이 없으면 계정 삭제를 거부합니다.
 	 */
 	@DeleteMapping("/withdraw")
-	@ResponseStatus(HttpStatus.NO_CONTENT)
-	public ResponseEntity<Void> withdraw() {
-		Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-		if (authentication == null || authentication.getPrincipal() == null) {
+	public ResponseEntity<Void> withdraw(@AuthenticationPrincipal Long memberId) {
+		if (memberId == null) {
 			throw new InvalidCredentialsException();
 		}
-		Long memberId = ((Number) authentication.getPrincipal()).longValue();
 		authService.withdraw(memberId);
 		return ResponseEntity.noContent().build();
 	}
@@ -131,10 +126,19 @@ public class AuthController {
 	/** Access Token은 본문에, Refresh Token은 보안 속성이 설정된 쿠키에 분리해 전달합니다. */
 	private ResponseEntity<TokenResponse> tokenResponse(IssuedTokens tokens) {
 		// Refresh Token은 XSS로부터 보호하기 위해 응답 본문이 아닌 HTTP 전용 쿠키로만 전달합니다.
-		ResponseCookie refreshCookie = ResponseCookie.from("refresh_token", tokens.refreshToken())
-			.httpOnly(true).secure(refreshCookieSecure).sameSite(refreshCookieSameSite).path("/api/auth")
-			.maxAge(jwtTokenProvider.getRefreshTokenValiditySeconds()).build();
+		ResponseCookie refreshCookie = refreshCookie(tokens.refreshToken(), jwtTokenProvider.getRefreshTokenValiditySeconds());
 		return ResponseEntity.ok().header(HttpHeaders.SET_COOKIE, refreshCookie.toString()).body(tokens.accessTokenResponse());
+	}
+
+	/** 발급과 로그아웃 쿠키가 같은 보안 속성을 사용하도록 생성 경로를 한곳에 둡니다. */
+	private ResponseCookie refreshCookie(String value, long maxAgeSeconds) {
+		return ResponseCookie.from("refresh_token", value)
+			.httpOnly(true)
+			.secure(refreshCookieSecure)
+			.sameSite(refreshCookieSameSite)
+			.path("/api/auth")
+			.maxAge(maxAgeSeconds)
+			.build();
 	}
 
 	/** 쿠키가 자동 첨부되는 인증 요청은 허용된 브라우저 출처에서만 처리합니다. */

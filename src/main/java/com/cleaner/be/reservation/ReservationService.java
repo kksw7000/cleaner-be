@@ -85,9 +85,7 @@ public class ReservationService {
 			return toResponse(reservation);
 		} catch (DataIntegrityViolationException exception) {
 			// 날짜 고유 제약 위반만 예약 충돌로 바꾸고, 회원 FK 등 다른 데이터 오류는 원래 원인을 유지합니다.
-			if (isScheduledSlotUniqueConstraintViolation(exception)) {
-				throw new ReservationDateUnavailableException();
-			}
+			throwIfScheduledSlotUniqueConstraintViolation(exception);
 			throw exception;
 		}
 	}
@@ -95,7 +93,7 @@ public class ReservationService {
 	/** 관리자가 예약과 겹치지 않는 시간대를 데이터베이스에 잠급니다. */
 	@Transactional
 	public void lockSlot(Long adminId, LocalDate date, LocalTime time) {
-		validateAdmin(findMember(adminId));
+		findAdmin(adminId);
 		validateAvailableTime(time);
 		validateNotPastDateTime(date, time, LocalDateTime.now(koreaClock));
 		lockSlotOperations();
@@ -109,7 +107,7 @@ public class ReservationService {
 	/** 관리자가 잠근 시간대를 데이터베이스에서 해제합니다. */
 	@Transactional
 	public void unlockSlot(Long adminId, LocalDate date, LocalTime time) {
-		validateAdmin(findMember(adminId));
+		findAdmin(adminId);
 		validateAvailableTime(time);
 		lockSlotOperations();
 		slotLockRepository.deleteByScheduledDateAndScheduledTime(date, time);
@@ -118,7 +116,7 @@ public class ReservationService {
 	/** 관리자에게 선택한 날짜의 모든 예약 가능 시간 잠금을 한 번에 적용합니다. */
 	@Transactional
 	public void lockDay(Long adminId, LocalDate date) {
-		validateAdmin(findMember(adminId));
+		findAdmin(adminId);
 		validateNotPastDate(date);
 		lockSlotOperations();
 		validateNotPastDate(date);
@@ -135,7 +133,7 @@ public class ReservationService {
 	/** 관리자가 선택한 날짜에 적용한 전체 시간 잠금을 해제합니다. */
 	@Transactional
 	public void unlockDay(Long adminId, LocalDate date) {
-		validateAdmin(findMember(adminId));
+		findAdmin(adminId);
 		lockSlotOperations();
 		for (LocalTime time : AVAILABLE_TIMES) slotLockRepository.deleteByScheduledDateAndScheduledTime(date, time);
 	}
@@ -143,7 +141,7 @@ public class ReservationService {
 	/** 관리자 달력에 예약과 잠금 상태를 표시하기 위해 월별 가용성을 반환합니다. */
 	@Transactional(readOnly = true)
 	public List<ReservationAvailabilityResponse> getAdminSlotLocks(Long adminId, int year, int month) {
-		validateAdmin(findMember(adminId));
+		findAdmin(adminId);
 		return getMonthlyAvailability(year, month);
 	}
 
@@ -163,16 +161,15 @@ public class ReservationService {
 	}
 
 	/** 예외 원인 체인에서 날짜 고유 제약 위반만 찾아 동시 예약 충돌인지 구분합니다. */
-	private boolean isScheduledSlotUniqueConstraintViolation(DataIntegrityViolationException exception) {
+	private void throwIfScheduledSlotUniqueConstraintViolation(DataIntegrityViolationException exception) {
 		Throwable cause = exception;
 		while (cause != null) {
 			if (cause instanceof ConstraintViolationException constraintViolation
 				&& SCHEDULED_SLOT_UNIQUE_CONSTRAINT.equals(constraintViolation.getConstraintName())) {
-				return true;
+				throw new ReservationDateUnavailableException();
 			}
 			cause = cause.getCause();
 		}
-		return false;
 	}
 
 	/** 날짜와 시간을 모두 검증해 허용된 정시 예약만 생성·잠금하게 합니다. */
@@ -242,7 +239,7 @@ public class ReservationService {
 	@Transactional(readOnly = true)
 	public ReservationPageResponse getReservationsByAdmin(Long adminId, int page, int size, ReservationStatus status) {
 		// 관리자 확인 → 최신순 페이지 조회 → API 페이지 응답 변환 순서로 처리합니다.
-		validateAdmin(findMember(adminId));
+		findAdmin(adminId);
 		PageRequest pageRequest = PageRequest.of(page, size, Sort.by(Sort.Order.desc("createdAt")));
 		Page<Reservation> reservations = status == null ? reservationRepository.findAllByOrderByCreatedAtDesc(pageRequest)
 			: status == ReservationStatus.CANCELLED || status == ReservationStatus.CANCELED
@@ -255,7 +252,7 @@ public class ReservationService {
 	/** 관리자가 예약 단건을 조회하도록 권한과 존재 여부를 확인한 뒤 상세 DTO로 변환합니다. */
 	@Transactional(readOnly = true)
 	public ReservationResponse getReservationByAdmin(Long reservationId, Long adminId) {
-		validateAdmin(findMember(adminId));
+		findAdmin(adminId);
 		Reservation reservation = reservationRepository.findByIdWithMember(reservationId)
 			.orElseThrow(ReservationNotFoundException::new);
 		return toResponse(reservation);
@@ -265,7 +262,7 @@ public class ReservationService {
 	@Transactional
 	public ReservationResponse updateStatusByAdmin(Long reservationId, Long adminId, ReservationStatus status) {
 		// 관리자 확인 → 예약 조회 → 상태 변경 및 감사 시각 반영 → 알림 저장 → 응답 변환 순서로 처리합니다.
-		validateAdmin(findMember(adminId));
+		findAdmin(adminId);
 		if (status == ReservationStatus.CANCELLED || status == ReservationStatus.CANCELED) {
 			throw new ReservationCancellationNotAllowedException("예약 취소는 일반 회원이 본인 예약에서 진행해야 합니다.");
 		}
@@ -286,9 +283,7 @@ public class ReservationService {
 		try {
 			reservationRepository.flush();
 		} catch (DataIntegrityViolationException exception) {
-			if (isScheduledSlotUniqueConstraintViolation(exception)) {
-				throw new ReservationDateUnavailableException();
-			}
+			throwIfScheduledSlotUniqueConstraintViolation(exception);
 			throw exception;
 		}
 		if (previousStatus != status) {
@@ -301,7 +296,7 @@ public class ReservationService {
 	/** 관리자 예약 삭제 시 먼저 알림을 영속화하고 예약 FK는 마이그레이션의 SET NULL로 보존합니다. */
 	@Transactional
 	public void deleteReservationByAdmin(Long reservationId, Long adminId) {
-		validateAdmin(findMember(adminId));
+		findAdmin(adminId);
 		Reservation reservation = findReservation(reservationId);
 		notificationService.create(reservation.getMember(), null, NotificationType.RESERVATION_DELETED, "예약이 삭제되었습니다.");
 		reservationRepository.delete(reservation);
@@ -345,11 +340,13 @@ public class ReservationService {
 		return reservationRepository.findByIdForUpdate(reservationId).orElseThrow(ReservationNotFoundException::new);
 	}
 
-	/** ADMIN 역할이 아닌 회원의 처리 요청을 거부해 URL 보안 설정 외에도 도메인 규칙을 유지합니다. */
-	private void validateAdmin(Member member) {
+	/** 회원을 다시 조회하고 ADMIN 역할을 확인해 모든 관리자 작업이 같은 도메인 검증을 거치게 합니다. */
+	private Member findAdmin(Long adminId) {
+		Member member = findMember(adminId);
 		if (member.getRole() != Role.ADMIN) {
 			throw new ReservationAccessDeniedException();
 		}
+		return member;
 	}
 
 	/** 선택 입력인 요청 사항은 빈 문자열 대신 null로 정규화해 저장 의미를 일관되게 만듭니다. */

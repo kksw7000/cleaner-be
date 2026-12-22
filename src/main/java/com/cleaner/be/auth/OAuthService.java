@@ -1,6 +1,8 @@
 package com.cleaner.be.auth;
 
 import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -10,38 +12,51 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class OAuthService {
 	private final MemberRepository memberRepository;
+	private final OAuthIdentityRepository oauthIdentityRepository;
 	private final List<OAuthTokenVerifier> tokenVerifiers;
 	private final RefreshTokenService refreshTokenService;
 
-	public OAuthService(MemberRepository memberRepository, List<OAuthTokenVerifier> tokenVerifiers,
+	public OAuthService(MemberRepository memberRepository, OAuthIdentityRepository oauthIdentityRepository,
+		List<OAuthTokenVerifier> tokenVerifiers,
 		RefreshTokenService refreshTokenService) {
 		this.memberRepository = memberRepository;
+		this.oauthIdentityRepository = oauthIdentityRepository;
 		this.tokenVerifiers = tokenVerifiers;
 		this.refreshTokenService = refreshTokenService;
 	}
 
-	/** 제공자 토큰을 검증하고 연결 회원을 조회·생성한 뒤, 정지 계정이 아니면 내부 JWT를 발급합니다. */
+	/** 제공자 ID로만 연결 회원을 찾고, 이메일이 기존 회원과 일치하면 자동 연결 없이 가입을 거부합니다. */
 	@Transactional
 	public IssuedTokens login(String provider, String accessToken) {
-		String normalizedProvider = provider.trim().toLowerCase();
+		String normalizedProvider = provider.trim().toLowerCase(Locale.ROOT);
 		OAuthTokenVerifier verifier = tokenVerifiers.stream().filter(candidate -> candidate.supports(normalizedProvider))
-			.findFirst().orElseThrow(() -> new IllegalArgumentException("Unsupported OAuth provider: " + provider));
+			.findFirst().orElseThrow(UnsupportedOAuthProviderException::new);
 		OAuthUserInfo userInfo = verifier.verify(accessToken);
 		if (userInfo == null || isBlank(userInfo.providerUserId()) || isBlank(userInfo.email()) || isBlank(userInfo.name())) {
 			throw new InvalidCredentialsException();
 		}
-		String normalizedEmail = userInfo.email().trim().toLowerCase();
-		Member member = memberRepository.findByOauthProviderAndOauthProviderUserId(normalizedProvider, userInfo.providerUserId())
-			.or(() -> memberRepository.findByEmail(normalizedEmail))
-			.orElseGet(() -> memberRepository.save(Member.fromOAuth(normalizedEmail, userInfo.name().trim(), normalizedProvider,
-				userInfo.providerUserId())));
+		String normalizedEmail = userInfo.email().trim().toLowerCase(Locale.ROOT);
+		Optional<OAuthIdentity> identity = oauthIdentityRepository
+			.findByProviderAndProviderUserId(normalizedProvider, userInfo.providerUserId());
+		Member member;
+		if (identity.isPresent()) {
+			member = identity.get().getMember();
+		} else {
+			// 이메일은 충돌 확인에만 사용하며 기존 비밀번호 계정이나 다른 소셜 계정에 연결하지 않습니다.
+			if (memberRepository.findByEmail(normalizedEmail).isPresent()) {
+				throw new OAuthEmailAlreadyRegisteredException();
+			}
+			member = memberRepository.save(Member.fromOAuth(normalizedEmail, userInfo.name().trim(), normalizedProvider,
+				userInfo.providerUserId()));
+			oauthIdentityRepository.save(new OAuthIdentity(member, normalizedProvider, userInfo.providerUserId()));
+		}
 		if (member.isSuspended()) {
 			throw new SuspendedMemberException();
 		}
 		return refreshTokenService.issueTokens(member);
 	}
 
-	/** 제공자 응답의 필수 식별 정보가 null 또는 공백인지 판별해 불완전한 데이터를 거부합니다. */
+	/** 제공자 응답에서 null 또는 공백인 필수 식별 정보를 거부해 불완전한 계정을 만들지 않습니다. */
 	private boolean isBlank(String value) {
 		return value == null || value.isBlank();
 	}

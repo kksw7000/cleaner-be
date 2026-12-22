@@ -84,6 +84,25 @@ class RefreshTokenServiceTest {
 		assertThat(refreshTokenService.isAccessTokenSessionActive(identity)).isFalse();
 	}
 
+	/** DB에는 토큰 원문이 아닌 SHA-256 해시가 저장되고 회전 때 해시도 교체되는지 확인합니다. */
+	@Test
+	void storesOnlyRefreshTokenHashAndReplacesItOnRotation() {
+		SignupResponse signup = authService.signup(
+			new SignupRequest("hash-refresh@example.com", "Password!1", "해시 사용자", "010-5555-7878"));
+		IssuedTokens original = refreshTokenService.issueTokens(authService.getMember(signup.id()));
+		RefreshTokenIdentity identity = jwtTokenProvider.getRefreshTokenIdentity(original.refreshToken()).orElseThrow();
+		RefreshTokenSession initialSession = sessionRepository.findById(identity.familyId()).orElseThrow();
+		String originalHash = initialSession.getCurrentTokenHash();
+
+		assertThat(originalHash).hasSize(64).isNotEqualTo(original.refreshToken());
+
+		IssuedTokens rotated = refreshTokenService.rotate(original.refreshToken()).orElseThrow();
+		RefreshTokenSession rotatedSession = sessionRepository.findById(identity.familyId()).orElseThrow();
+
+		assertThat(rotatedSession.getCurrentTokenHash()).hasSize(64).isNotEqualTo(originalHash)
+			.isNotEqualTo(rotated.refreshToken());
+	}
+
 	/** 만료 세션만 삭제하고 만료 시각이 연장된 세션은 유지합니다. */
 	@Test
 	void cleanupDeletesOnlySessionsExpiredBeforeCutoff() {
@@ -93,11 +112,11 @@ class RefreshTokenServiceTest {
 		Instant cutoff = Instant.now();
 		UUID expiredFamilyId = UUID.randomUUID();
 		UUID extendedFamilyId = UUID.randomUUID();
-		sessionRepository.save(new RefreshTokenSession(expiredFamilyId, signup.id(), UUID.randomUUID(),
+		sessionRepository.save(new RefreshTokenSession(expiredFamilyId, signup.id(), "a".repeat(64),
 			cutoff.minusSeconds(60)));
-		RefreshTokenSession extendedSession = new RefreshTokenSession(extendedFamilyId, signup.id(), UUID.randomUUID(),
+		RefreshTokenSession extendedSession = new RefreshTokenSession(extendedFamilyId, signup.id(), "b".repeat(64),
 			cutoff.minusSeconds(60));
-		extendedSession.rotate(UUID.randomUUID(), cutoff.plusSeconds(120));
+		extendedSession.rotate("c".repeat(64), cutoff.plusSeconds(120));
 		sessionRepository.saveAndFlush(extendedSession);
 
 		// 실행: 기준 시각보다 만료 시각이 앞선 행만 조건부 DELETE로 제거합니다.

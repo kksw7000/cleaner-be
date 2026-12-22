@@ -36,7 +36,7 @@ OAuthService가 verifier 목록에서 supports가 true인 객체를 찾고 verif
 
 ## 6. 확인된 관계와 추론의 구분
 
-확인: OAuthService가 interface를 주입받아 두 메서드를 호출하며 반환형은 OAuthUserInfo입니다. 이 auth Java 트리에서는 구현체가 검색되지 않았습니다. 구현체 Bean이 외부에 제공되는지는 별도 확인 대상입니다.
+확인: OAuthService가 interface를 주입받아 두 메서드를 호출하며 반환형은 OAuthUserInfo입니다. `GoogleOAuthTokenVerifier`가 Google Access Token 검증을 구현하고, 다른 제공자는 별도 구현이 필요합니다.
 
 ## 7. 사용된 Java·Spring 핵심 개념
 
@@ -44,7 +44,7 @@ Java interface, 추상 메서드, 다형성, 계약과 구현 분리를 사용�
 
 ## 8. 코드에 충실한 예시
 
-구현체는 `supports("google")`을 true로 하고 검증 성공 시 OAuthUserInfo를 반환할 수 있습니다. 실제 제공자 연결 구현은 이 파일에 없습니다.
+`GoogleOAuthTokenVerifier`는 `supports("google")`을 true로 하고, Google userinfo 응답에서 검증된 이메일을 반환합니다.
 
 ## 9. 요약
 

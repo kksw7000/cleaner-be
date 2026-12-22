@@ -34,6 +34,16 @@ class AuthServiceTest {
 		assertThat(response.name()).isEqualTo("로그인 사용자");
 	}
 
+	/** 이메일 대소문자와 공백이 다르더라도 같은 회원으로 판정해 중복 가입을 막습니다. */
+	@Test
+	void 이메일을_정규화해_중복_가입을_거부한다() {
+		authService.signup(new SignupRequest("same@example.com", "Password!1", "기존 사용자", "010-1234-5000"));
+
+		assertThatThrownBy(() -> authService.signup(
+			new SignupRequest(" SAME@EXAMPLE.COM ", "Password!1", "중복 사용자", "010-1234-5001")))
+			.isInstanceOf(DuplicateEmailException.class);
+	}
+
 	/** 비밀번호가 저장된 BCrypt 해시와 다르면 인증 예외가 발생하는지 확인합니다. */
 	@Test
 	void 비밀번호가_다르면_로그인을_거부한다() {

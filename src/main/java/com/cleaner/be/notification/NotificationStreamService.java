@@ -63,7 +63,7 @@ public class NotificationStreamService {
 			} catch (IOException | IllegalStateException exception) {
 				remove(event.memberId(), emitter);
 				emitter.completeWithError(exception);
-				LOGGER.debug("Removing disconnected notification stream for member {}", event.memberId(), exception);
+				LOGGER.debug("Removing disconnected notification stream. causeType={}", exception.getClass().getName());
 			}
 		}
 	}
