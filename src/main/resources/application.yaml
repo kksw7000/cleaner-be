@@ -12,6 +12,7 @@ spring:
     hikari:
       data-source-properties:
         sslmode: ${DB_SSL_MODE:verify-full}
+        sslfactory: org.postgresql.ssl.DefaultJavaSSLFactory
   flyway:
     enabled: ${FLYWAY_ENABLED:false}
     url: ${FLYWAY_DB_URL:${DB_URL:}}

@@ -25,7 +25,7 @@ FLYWAY_ENABLED=true
 
 `JWT_SECRET`은 Base64 형식이어야 하며 디코딩한 값이 최소 32바이트여야 합니다. 로컬 HTTP 환경에서는 refresh 쿠키의 `JWT_REFRESH_COOKIE_SECURE`를 `false`로 설정하고, HTTPS 환경에서는 `true`로 설정합니다. Google 로그인을 사용하려면 Google Cloud Console에서 OAuth 클라이언트를 만들고 `GOOGLE_CLIENT_ID`를 설정합니다. Client Secret은 서버 환경에만 보관하며 프런트엔드에 전달하지 않습니다.
 
-운영 Neon 연결은 JDBC URL에 `sslmode=verify-full`을 지정합니다. JDBC 드라이버는 URL에 `sslmode`가 명시되면 `DB_SSL_MODE` 속성보다 URL 값을 우선하므로, 기존 `sslmode=require`는 반드시 `verify-full`로 바꿔야 합니다. `require`는 TLS 연결만 요구하고 서버 인증서와 호스트명은 검증하지 않습니다. 로컬 Docker PostgreSQL은 TLS를 설정하지 않으므로 Compose에서만 `DB_SSL_MODE=disable`을 사용합니다.
+운영 Neon 연결은 `DB_URL`과 `FLYWAY_DB_URL` 모두에 `sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory`를 지정합니다. 애플리케이션 데이터소스에는 `DefaultJavaSSLFactory`가 설정되어 있지만 Flyway는 별도 JDBC URL로 연결하므로, Flyway URL에도 `sslfactory`를 명시해야 합니다. 예: `jdbc:postgresql://<host>:5432/<database>?sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory`. 이 SSL factory는 JVM trust store를 사용하므로, 실행 JVM이 서버 인증서의 인증 기관을 신뢰해야 합니다. JDBC 드라이버는 URL에 `sslmode`가 명시되면 `DB_SSL_MODE` 속성보다 URL 값을 우선하므로, 기존 `sslmode=require`는 반드시 `verify-full`로 바꿔야 합니다. `require`는 TLS 연결만 요구하고 서버 인증서와 호스트명은 검증하지 않습니다. 로컬 Docker PostgreSQL은 TLS를 설정하지 않으므로 Compose에서만 `DB_SSL_MODE=disable`을 사용합니다.
 
 운영에서는 런타임 앱 계정과 Flyway 마이그레이션 계정을 분리합니다. Flyway는 기본 비활성화이며 런타임 배포에는 `DB_USERNAME`/`DB_PASSWORD`로 DML 권한만 가진 앱 계정을 지정합니다. 별도 배포 마이그레이션 작업에는 앱 데이터소스용 `DB_*` 설정과 함께 `FLYWAY_ENABLED=true`, `FLYWAY_DB_URL`, `FLYWAY_DB_USERNAME`, `FLYWAY_DB_PASSWORD`를 지정합니다. Neon 소유자 계정은 마이그레이션 작업에만 사용하고, 앱 계정에는 필요한 테이블의 DML 및 시퀀스 권한만 부여합니다. 로컬 Docker Compose는 Flyway를 활성화하며 단일 로컬 계정을 사용할 수 있습니다.
 
@@ -88,6 +88,10 @@ docker compose down
 ```
 
 이미지 빌드에서는 `.env`를 제외하므로 비밀 값이 컨테이너 이미지에 포함되지 않습니다. Render 배포에서는 Root Directory를 `cleaner-be`, Runtime을 `Docker`로 선택하고, `.env`의 필요한 값을 Render 환경 변수에 따로 등록합니다. 운영 DB는 Compose의 로컬 PostgreSQL 대신 관리형 PostgreSQL을 연결하고, 런타임 앱 계정과 Flyway 계정은 배포 작업별로 분리하세요.
+
+### V19 배포 순서
+
+V19는 `current_token_id`를 삭제하고 기본값이 없는 `current_token_hash`를 추가하므로, 이전 ORM을 사용하는 구버전 인스턴스는 마이그레이션 이후 세션 조회·저장에서 실패합니다. 배포 시 **구버전 인스턴스 전체 종료 → V19 적용 → 신버전 기동** 순서를 지키세요. 먼저 모든 구버전 인스턴스와 요청 처리 프로세스를 종료한 뒤, 별도 Flyway 작업으로 V19 적용이 성공한 것을 확인하고, 그 다음 신버전을 기동합니다. 마이그레이션이 끝난 뒤에도 구버전이 요청을 처리하도록 두어서는 안 됩니다. 무중단 배포가 필요하다면 구버전과 신버전 모두 조회·저장할 수 있는 스키마로 전환하는 호환 절차를 별도로 설계해야 합니다.
 
 ## Refresh Token 보안
 

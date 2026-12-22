@@ -1,10 +1,13 @@
 package com.cleaner.be.auth;
 
+import java.time.Duration;
+
 import com.fasterxml.jackson.annotation.JsonProperty;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -22,12 +25,22 @@ public class GoogleOAuthTokenVerifier implements OAuthTokenVerifier {
 	@Autowired
 	public GoogleOAuthTokenVerifier(
 		@Value("${google.client-id:}") String clientId) {
-		this(clientId, RestClient.create());
+		this(clientId, createRestClient());
 	}
 
 	GoogleOAuthTokenVerifier(String clientId, RestClient restClient) {
 		this.clientId = clientId;
 		this.restClient = restClient;
+	}
+
+	/** Google 호출이 무기한 대기하지 않도록 연결 및 응답 제한 시간을 공통 적용합니다. */
+	private static RestClient createRestClient() {
+		SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+		requestFactory.setConnectTimeout(Duration.ofSeconds(5));
+		requestFactory.setReadTimeout(Duration.ofSeconds(10));
+		return RestClient.builder()
+			.requestFactory(requestFactory)
+			.build();
 	}
 
 	/** 정규화된 제공자 이름이 Google일 때만 이 검증기를 선택하게 합니다. */
