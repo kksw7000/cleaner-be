@@ -93,32 +93,24 @@ class OAuthServiceTest {
 		verify(oauthIdentityRepository, never()).save(any(OAuthIdentity.class));
 	}
 
-	/** OAuth2 Client가 확인한 Kakao 사용자 정보도 기존 회원 연결·토큰 발급 흐름을 재사용합니다. */
+	/** 이메일을 제공하지 않은 외부 프로필은 회원을 만들지 않습니다. */
 	@Test
-	void createsMemberFromOAuth2ClientUserInfo() {
-		Member createdMember = new Member("person@example.com", null, "Person", null);
-		IssuedTokens issuedTokens = new IssuedTokens(
-			new TokenResponse("access", "Bearer", 1800L, "person@example.com", "Person", Role.USER), "refresh");
-		when(oauthIdentityRepository.findByProviderAndProviderUserId("kakao", "123456"))
-			.thenReturn(Optional.empty());
-		when(memberRepository.findByEmail("person@example.com")).thenReturn(Optional.empty());
-		when(memberRepository.save(any(Member.class))).thenReturn(createdMember);
-		when(refreshTokenService.issueTokens(createdMember)).thenReturn(issuedTokens);
+	void rejectsMissingEmail() {
+		when(verifier.verify("provider-token"))
+			.thenReturn(new OAuthUserInfo("google-sub-4", null, "Person"));
 
-		assertThat(oauthService.loginWithUserInfo("kakao",
-			new OAuthUserInfo("123456", "Person@Example.com", " Person "))).isSameAs(issuedTokens);
-
-		verify(oauthIdentityRepository).save(any(OAuthIdentity.class));
-		verify(refreshTokenService).issueTokens(createdMember);
+		assertThatThrownBy(() -> oauthService.login("google", "provider-token"))
+			.isInstanceOf(InvalidCredentialsException.class);
 	}
 
-	/** 회원 컬럼 길이를 넘는 Kakao 프로필은 DB 오류 대신 인증 실패로 거부합니다. */
+	/** 회원 컬럼 길이를 넘는 OAuth 프로필은 DB 오류 대신 인증 실패로 거부합니다. */
 	@Test
 	void rejectsOAuthProfileExceedingMemberColumnLength() {
 		String longEmail = "a".repeat(51) + "@example.com";
+		when(verifier.verify("provider-token"))
+			.thenReturn(new OAuthUserInfo("google-sub-5", longEmail, "Person"));
 
-		assertThatThrownBy(() -> oauthService.loginWithUserInfo("kakao",
-			new OAuthUserInfo("123456", longEmail, "Person")))
+		assertThatThrownBy(() -> oauthService.login("google", "provider-token"))
 			.isInstanceOf(InvalidCredentialsException.class);
 
 		verify(memberRepository, never()).save(any(Member.class));

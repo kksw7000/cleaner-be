@@ -5,26 +5,6 @@ spring:
       - "optional:file:./cleaner-be/.env[.properties]"
   application:
     name: be
-  security:
-    oauth2:
-      client:
-        registration:
-          kakao:
-            provider: kakao
-            client-id: ${KAKAO_CLIENT_ID:kakao-not-configured}
-            client-secret: ${KAKAO_CLIENT_SECRET:}
-            client-authentication-method: client_secret_post
-            authorization-grant-type: authorization_code
-            redirect-uri: ${KAKAO_REDIRECT_URI:http://localhost:8080/login/oauth2/code/kakao}
-            scope:
-              - profile_nickname
-              - account_email
-        provider:
-          kakao:
-            authorization-uri: https://kauth.kakao.com/oauth/authorize
-            token-uri: https://kauth.kakao.com/oauth/token
-            user-info-uri: https://kapi.kakao.com/v2/user/me
-            user-name-attribute: id
   datasource:
     url: ${DB_URL}
     username: ${DB_USERNAME}
@@ -55,9 +35,6 @@ spring:
 app:
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
-  oauth:
-    kakao:
-      frontend-callback-url: ${KAKAO_LOGIN_CALLBACK_URL:http://localhost:3000/auth/kakao/callback}
 
 # JWT_SECRET must be Base64-encoded and decode to at least 32 bytes.
 jwt:

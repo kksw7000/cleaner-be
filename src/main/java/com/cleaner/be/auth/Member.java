@@ -21,8 +21,8 @@ public class Member {
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
 
-	// DB의 unique 제약도 두어 동시에 가입 요청이 와도 이메일 중복을 방지합니다.
-	@Column(nullable = false, unique = true, length = 50)
+	// 이메일이 있는 회원끼리는 DB unique 제약으로 중복을 막으며, 기존 소셜 회원의 null 값과 호환됩니다.
+	@Column(unique = true, length = 50)
 	private String email;
 
 	// BCrypt 해시값을 저장하는 컬럼입니다. 원문 비밀번호를 넣으면 안 됩니다.

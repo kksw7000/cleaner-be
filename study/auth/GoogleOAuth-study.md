@@ -26,7 +26,7 @@ Google이 Access Token을 돌려주면 프런트엔드는 `POST /api/auth/oauth/
 
 ## 5. Client Secret 주의사항과 제한
 
-브라우저 Access Token 흐름은 공개 Client ID만 사용하므로 Client Secret을 프런트엔드에 넣지 않습니다. Client Secret은 서버 환경에만 보관합니다. 이 구현에서 실제 연결되는 제공자는 Google이며, 네이버와 카카오 버튼은 해당 제공자 verifier가 추가되기 전까지 기존 미연동 안내를 표시합니다.
+브라우저 Access Token 흐름은 공개 Client ID만 사용하므로 Client Secret을 프런트엔드에 넣지 않습니다. Client Secret은 서버 환경에만 보관합니다. 현재 Google 로그인만 연결되어 있으며, 네이버 버튼은 verifier가 추가되기 전까지 미연동 안내를 표시합니다.
 
 ## 6. 검증 범위
 

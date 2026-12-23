@@ -143,7 +143,7 @@ public class Member {
 
 ## 3. 줄별 구성과 문법 읽기
 
-Jakarta Persistence import와 `@Entity`, `@Table(name="members")`가 DB 매핑을 선언합니다. id는 IDENTITY 기본키, email은 필수 unique 최대 50, password는 hash 문자열, name은 필수, phoneNumber는 unique, OAuth 값은 nullable 컬럼입니다. Role은 `EnumType.STRING`으로 저장되고 USER 기본값, suspended는 필수 boolean입니다. protected 기본 생성자는 JPA용이고 공개 생성자는 일반 가입용입니다. package-private static `fromOAuth`는 OAuth 회원을 만듭니다. getter는 상태 조회, update 메서드는 상태 변경입니다.
+Jakarta Persistence import와 `@Entity`, `@Table(name="members")`가 DB 매핑을 선언합니다. id는 IDENTITY 기본키, email은 unique 최대 50이며 기존 Kakao 계정은 이메일이 null일 수 있습니다(현재 신규 회원가입과 Google OAuth는 이메일 필수), password는 hash 문자열, name은 필수, phoneNumber는 unique이며 OAuth 계정에서는 null일 수 있습니다. OAuth 값도 nullable 컬럼입니다. Role은 `EnumType.STRING`으로 저장되고 USER 기본값, suspended는 필수 boolean입니다. protected 기본 생성자는 JPA용이고 공개 생성자는 일반 가입용입니다. package-private static `fromOAuth`는 OAuth 회원을 만듭니다. getter는 상태 조회, update 메서드는 상태 변경입니다.
 
 ## 4. 메서드별 목적·입력·처리 순서·호출·결과·예외
 
@@ -163,7 +163,7 @@ JPA Entity/ORM, 기본키, column 제약, Enum STRING 매핑, protected no-arg c
 
 ## 8. 코드에 충실한 예시
 
-일반 회원은 정규화 이메일·BCrypt 해시를 생성자에 전달하고, OAuth 회원은 `Member.fromOAuth(...)`로 비밀번호 없이 생성할 수 있습니다.
+일반 회원은 정규화 이메일·BCrypt 해시를 생성자에 전달하고, OAuth 회원은 `Member.fromOAuth(...)`로 비밀번호 없이 생성할 수 있습니다. 기존 Kakao 계정의 email과 OAuth 계정의 phoneNumber는 null일 수 있습니다. V20 migration은 기존 계정 호환을 위해 members.email의 NOT NULL 제약을 해제한 이력입니다.
 
 ## 9. 요약
 

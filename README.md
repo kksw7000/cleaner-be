@@ -4,7 +4,7 @@
 
 - Java 17
 - PostgreSQL 데이터베이스
-- Google 또는 Kakao OAuth 클라이언트 정보 (사용하는 소셜 로그인에 따라 필요)
+- Google OAuth 클라이언트 정보 (Google 로그인을 사용할 때 필요)
 
 백엔드 폴더(`be`)에서 `.env` 파일을 만들고 아래 항목을 환경에 맞게 설정합니다. `.env`는 Git에서 제외되므로 실제 비밀번호나 키를 저장해도 저장소에 포함되지 않습니다.
 
@@ -21,16 +21,11 @@ FLYWAY_ENABLED=true
 # Google OAuth 설정
 # GOOGLE_CLIENT_ID=Google_OAuth_클라이언트_ID
 # GOOGLE_CLIENT_SECRET=Google_OAuth_클라이언트_시크릿
-# Kakao OAuth 설정
-# KAKAO_CLIENT_ID=카카오_앱_REST_API_키
-# KAKAO_CLIENT_SECRET=카카오_Client_Secret_활성화_시_시크릿
-# KAKAO_REDIRECT_URI=http://localhost:8080/login/oauth2/code/kakao
-# KAKAO_LOGIN_CALLBACK_URL=http://localhost:3000/auth/kakao/callback
 ```
 
 `JWT_SECRET`은 Base64 형식이어야 하며 디코딩한 값이 최소 32바이트여야 합니다. 로컬 HTTP 환경에서는 refresh 쿠키의 `JWT_REFRESH_COOKIE_SECURE`를 `false`로 설정하고, HTTPS 환경에서는 `true`로 설정합니다. Google 로그인을 사용하려면 Google Cloud Console에서 OAuth 클라이언트를 만들고 `GOOGLE_CLIENT_ID`를 설정합니다. Client Secret은 서버 환경에만 보관하며 프런트엔드에 전달하지 않습니다.
 
-Kakao 로그인을 사용하려면 Kakao Developers에서 앱을 만들고 `KAKAO_CLIENT_ID`에 앱의 REST API 키를 설정합니다. 동의항목에서 `profile_nickname`, `account_email`을 사용할 수 있도록 설정해야 하며, 이메일은 유효·인증된 값만 로그인에 사용합니다. `KAKAO_REDIRECT_URI`는 Kakao Developers의 Redirect URI에 등록한 백엔드 콜백과 완전히 일치해야 합니다. Client Secret 기능을 켠 경우에만 `KAKAO_CLIENT_SECRET`을 설정합니다. `KAKAO_LOGIN_CALLBACK_URL`은 로그인 결과를 받을 프런트엔드 경로이며, 프런트엔드는 URL fragment의 `accessToken`, `tokenType`, `accessTokenExpiresIn`, `email`, `name`, `role` 또는 `error` 값을 처리해야 합니다. Access Token을 auth store에 저장한 직후 `history.replaceState`로 fragment를 지우고, Refresh Token은 백엔드가 발급하는 HttpOnly 쿠키로 유지합니다.
+V20 Flyway 마이그레이션은 이미 생성된 Kakao 회원 중 이메일이 없는 계정과의 DB 호환을 위해 `members.email`의 NOT NULL 제약을 해제합니다. Flyway 이력이 있는 환경에서는 적용된 마이그레이션 파일을 삭제하거나 이름을 변경하지 마세요. 현재 신규 로그인 및 회원가입 흐름은 이메일을 필수로 요구합니다.
 
 운영 Neon 연결은 `DB_URL`과 `FLYWAY_DB_URL` 모두에 `sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory`를 지정합니다. 애플리케이션 데이터소스에는 `DefaultJavaSSLFactory`가 설정되어 있지만 Flyway는 별도 JDBC URL로 연결하므로, Flyway URL에도 `sslfactory`를 명시해야 합니다. 예: `jdbc:postgresql://<host>:5432/<database>?sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory`. 이 SSL factory는 JVM trust store를 사용하므로, 실행 JVM이 서버 인증서의 인증 기관을 신뢰해야 합니다. JDBC 드라이버는 URL에 `sslmode`가 명시되면 `DB_SSL_MODE` 속성보다 URL 값을 우선하므로, 기존 `sslmode=require`는 반드시 `verify-full`로 바꿔야 합니다. `require`는 TLS 연결만 요구하고 서버 인증서와 호스트명은 검증하지 않습니다. 로컬 Docker PostgreSQL은 TLS를 설정하지 않으므로 Compose에서만 `DB_SSL_MODE=disable`을 사용합니다.
 

@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 import com.cleaner.be.auth.dto.TokenResponse;
 
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtBuilder;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
@@ -118,9 +119,12 @@ public class JwtTokenProvider {
 	/** Access Token에 세션 계열 ID를 넣어 로그아웃 때 해당 토큰을 서버에서 폐기할 수 있게 합니다. */
 	private String createAccessToken(Member member, UUID familyId) {
 		Instant now = Instant.now();
-		return Jwts.builder()
-			.subject(member.getId().toString())
-			.claim("email", member.getEmail())
+		JwtBuilder tokenBuilder = Jwts.builder()
+			.subject(member.getId().toString());
+		if (member.getEmail() != null) {
+			tokenBuilder.claim("email", member.getEmail());
+		}
+		return tokenBuilder
 			.claim("type", "access")
 			.claim("family", familyId.toString())
 			.issuedAt(Date.from(now))
@@ -132,9 +136,12 @@ public class JwtTokenProvider {
 	/** 갱신 토큰에 세션 계열과 개별 토큰 식별자를 서명해 저장합니다. */
 	private String createRefreshToken(Member member, UUID familyId, UUID refreshTokenId) {
 		Instant now = Instant.now();
-		return Jwts.builder()
-			.subject(member.getId().toString())
-			.claim("email", member.getEmail())
+		JwtBuilder tokenBuilder = Jwts.builder()
+			.subject(member.getId().toString());
+		if (member.getEmail() != null) {
+			tokenBuilder.claim("email", member.getEmail());
+		}
+		return tokenBuilder
 			.claim("type", "refresh")
 			.claim("family", familyId.toString())
 			.id(refreshTokenId.toString())

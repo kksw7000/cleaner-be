@@ -20,49 +20,41 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import jakarta.servlet.http.HttpServletResponse;
 
 /**
- * JWT 인증과 Kakao OAuth2 로그인 흐름을 Spring Security 필터 체인에 연결합니다.
+ * JWT 인증과 URL별 인가 규칙을 Spring Security 필터 체인에 연결합니다.
  * 공개 인증 경로는 토큰 없이 허용하고, 나머지 API는 JWT 필터에서 인증된 요청만 통과시킵니다.
  */
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
 
-	/** CORS preflight와 URL별 인가 규칙, JWT 필터와 OAuth2 로그인을 하나의 보안 체인으로 구성합니다. */
+	/** CORS preflight와 URL별 인가 규칙, JWT 필터를 하나의 보안 체인으로 구성합니다. */
 	@Bean
-	SecurityFilterChain securityFilterChain(HttpSecurity http, JwtAuthenticationFilter jwtAuthenticationFilter,
-		KakaoOAuth2UserService kakaoOAuth2UserService, OAuth2LoginSuccessHandler oauth2LoginSuccessHandler,
-		OAuth2LoginFailureHandler oauth2LoginFailureHandler) throws Exception {
+	SecurityFilterChain securityFilterChain(HttpSecurity http, JwtAuthenticationFilter jwtAuthenticationFilter)
+		throws Exception {
 		return http
 			.csrf(csrf -> csrf.disable())
 			// Spring Security가 CorsConfigurationSource 빈을 사용해 브라우저 preflight를 인증 필터 전에 처리합니다.
 			.cors(Customizer.withDefaults())
-			// OAuth2 state를 콜백까지 보관할 임시 세션만 허용하고 로그인 완료 시 핸들러가 폐기합니다.
-			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
+			// 인증 상태는 서버 세션에 저장하지 않고 매 요청의 JWT로 확인합니다.
+			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.authorizeHttpRequests(authorize -> authorize
 				// 관리자 URL은 Controller 진입 전 JWT의 ROLE_ADMIN 권한을 검사합니다.
 				.requestMatchers("/admin/**").hasRole("ADMIN")
 				// CORS preflight와 인증·헬스체크·오류 경로는 JWT가 없어도 통과해야 브라우저 요청과 오류 응답을 정상 처리합니다.
 				.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 				.requestMatchers(
-					"/auth/**",
 					"/api/auth/**",
 					"/api/auth/signup",
 					"/api/auth/login",
 					"/api/auth/oauth/**",
 					"/api/auth/refresh",
 					"/api/auth/logout",
-					"/oauth2/**",
-					"/login/oauth2/**",
 					"/error",
 					"/health").permitAll()
 				// 게시판 읽기만 공개하고, 같은 URL의 쓰기 요청은 아래 authenticated 규칙으로 로그인 검사를 거칩니다.
 				.requestMatchers(HttpMethod.GET, "/api/boards", "/api/boards/*", "/api/services").permitAll()
 				// 회원 탈퇴는 JWT가 생성한 인증 정보가 있어야만 현재 사용자의 계정을 삭제할 수 있습니다.
 				.anyRequest().authenticated())
-			.oauth2Login(oauth2 -> oauth2
-				.userInfoEndpoint(userInfo -> userInfo.userService(kakaoOAuth2UserService))
-				.successHandler(oauth2LoginSuccessHandler)
-				.failureHandler(oauth2LoginFailureHandler))
 			// 로그인하지 않은 요청과 권한 부족 요청을 각각 401·403으로 명확히 구분합니다.
 			.exceptionHandling(exception -> exception
 				.authenticationEntryPoint((request, response, authException) ->
