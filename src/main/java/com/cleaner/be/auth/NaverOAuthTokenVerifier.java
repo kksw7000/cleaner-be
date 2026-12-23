@@ -9,6 +9,8 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
@@ -20,6 +22,7 @@ public class NaverOAuthTokenVerifier implements OAuthTokenVerifier {
 
 	private static final String NAVER_TOKEN_ENDPOINT = "https://nid.naver.com/oauth2.0/token";
 	private static final String NAVER_PROFILE_ENDPOINT = "https://openapi.naver.com/v1/nid/me";
+	private static final String NAVER_REVOKE_ENDPOINT = "https://nid.naver.com/oauth2.0/revoke";
 
 	private final String clientId;
 	private final String clientSecret;
@@ -120,18 +123,15 @@ public class NaverOAuthTokenVerifier implements OAuthTokenVerifier {
 			throw new OAuthProviderUnavailableException();
 		}
 		try {
-			NaverRevokeResponse response = restClient.post()
-				.uri(uriBuilder -> uriBuilder
-					.scheme("https")
-					.host("nid.naver.com")
-					.path("/oauth2.0/token")
-					.queryParam("grant_type", "delete")
-					.queryParam("client_id", clientId)
-					.queryParam("client_secret", clientSecret)
-					.queryParam("access_token", accessToken)
-					.queryParam("service_provider", "NAVER")
-					.build())
+			MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
+			form.add("client_id", clientId);
+			form.add("client_secret", clientSecret);
+			form.add("token", accessToken);
+			form.add("token_type_hint", "access_token");
+			restClient.post()
+				.uri(NAVER_REVOKE_ENDPOINT)
 				.contentType(MediaType.APPLICATION_FORM_URLENCODED)
+				.body(form)
 				.retrieve()
 				.onStatus(HttpStatusCode::is4xxClientError, (request, httpResponse) -> {
 					throw new InvalidCredentialsException();
@@ -139,10 +139,7 @@ public class NaverOAuthTokenVerifier implements OAuthTokenVerifier {
 				.onStatus(HttpStatusCode::is5xxServerError, (request, httpResponse) -> {
 					throw new OAuthProviderUnavailableException();
 				})
-				.body(NaverRevokeResponse.class);
-			if (response == null || !"success".equalsIgnoreCase(response.result())) {
-				throw new InvalidCredentialsException();
-			}
+				.toBodilessEntity();
 		} catch (RestClientException exception) {
 			throw new OAuthProviderUnavailableException();
 		}
@@ -174,10 +171,6 @@ public class NaverOAuthTokenVerifier implements OAuthTokenVerifier {
 
 	/** 네이버 토큰 응답에서 백엔드 로그인에 필요한 Access Token만 받습니다. */
 	private record NaverTokenResponse(@JsonProperty("access_token") String accessToken) {
-	}
-
-	/** 네이버 연결 해제 결과에서 성공 여부만 계정 삭제 판단에 사용합니다. */
-	private record NaverRevokeResponse(String result) {
 	}
 
 	/** 네이버 프로필 API의 공통 결과 코드와 실제 사용자 객체를 받습니다. */

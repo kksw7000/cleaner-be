@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
@@ -97,6 +98,20 @@ class NaverOAuthTokenVerifierTest {
 
 		assertThrows(InvalidCredentialsException.class,
 			() -> verifier.exchangeAuthorizationCode("invalid-code", "naver-state"));
+		server.verify();
+	}
+
+	/** 연결 해제는 네이버 공식 revoke endpoint의 token 파라미터를 사용하고 빈 200 응답을 성공으로 처리합니다. */
+	@Test
+	void revokesAccessTokenUsingNaverRevokeEndpoint() {
+		server.expect(requestTo("https://nid.naver.com/oauth2.0/revoke"))
+			.andExpect(method(HttpMethod.POST))
+			.andExpect(content().string(
+				"client_id=naver-client-id&client_secret=naver-client-secret&token=naver-access-token&token_type_hint=access_token"))
+			.andRespond(withSuccess());
+
+		verifier.revokeAccessToken("naver-access-token");
+
 		server.verify();
 	}
 
