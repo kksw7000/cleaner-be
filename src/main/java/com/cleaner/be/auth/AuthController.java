@@ -13,15 +13,18 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.cleaner.be.auth.dto.LoginRequest;
+import com.cleaner.be.auth.dto.NaverOAuthCallbackRequest;
 import com.cleaner.be.auth.dto.OAuthLoginRequest;
 import com.cleaner.be.auth.dto.SignupRequest;
 import com.cleaner.be.auth.dto.SignupResponse;
@@ -40,19 +43,24 @@ public class AuthController {
 
 	private final AuthService authService;
 	private final OAuthService oauthService;
+	private final NaverOAuthTokenVerifier naverOAuthTokenVerifier;
 	private final RefreshTokenService refreshTokenService;
 	private final JwtTokenProvider jwtTokenProvider;
 	private final boolean refreshCookieSecure;
 	private final String refreshCookieSameSite;
 	private final Set<String> allowedOrigins;
+	@Value("${naver.frontend-redirect-uri:http://localhost:3000/auth/naver/callback}")
+	private String naverFrontendRedirectUri;
 
 	public AuthController(AuthService authService, OAuthService oauthService, RefreshTokenService refreshTokenService,
 		JwtTokenProvider jwtTokenProvider,
+		NaverOAuthTokenVerifier naverOAuthTokenVerifier,
 		@Value("${jwt.refresh-cookie-secure}") boolean refreshCookieSecure,
 		@Value("${jwt.refresh-cookie-same-site}") String refreshCookieSameSite,
 		@Value("${app.cors.allowed-origins:http://localhost:3000}") String allowedOrigins) {
 		this.authService = authService;
 		this.oauthService = oauthService;
+		this.naverOAuthTokenVerifier = naverOAuthTokenVerifier;
 		this.refreshTokenService = refreshTokenService;
 		this.jwtTokenProvider = jwtTokenProvider;
 		this.refreshCookieSecure = refreshCookieSecure;
@@ -82,6 +90,88 @@ public class AuthController {
 	@PostMapping("/oauth/{provider}")
 	public ResponseEntity<TokenResponse> oauthLogin(@PathVariable String provider, @Valid @RequestBody OAuthLoginRequest request) {
 		return tokenResponse(oauthService.login(provider, request.accessToken()));
+	}
+
+	/** 네이버 Authorization Code를 서버가 네이버에 교환하고 기존 OAuth 회원 흐름으로 내부 토큰을 발급합니다. */
+	@PostMapping("/oauth/naver/callback")
+	public ResponseEntity<TokenResponse> naverOAuthCallback(@Valid @RequestBody NaverOAuthCallbackRequest request) {
+		// 네이버 Access Token은 브라우저로 직접 노출하지 않고 서버 내부에서만 사용자 검증에 사용합니다.
+		String accessToken = naverOAuthTokenVerifier.exchangeAuthorizationCode(request.code(), request.state());
+		return tokenResponse(oauthService.login("naver", accessToken));
+	}
+
+	/** 네이버 개발자 센터가 지정한 백엔드 callback URL에서 Authorization Code를 받고 프런트엔드로 로그인 완료를 전달합니다. */
+	@GetMapping("/naver/callback")
+	public ResponseEntity<Void> naverBackendCallback(
+		@RequestParam String code,
+		@RequestParam String state,
+		@CookieValue(name = "naver_oauth_state", required = false) String expectedState) {
+		// 1. 쿠키에 보관된 state와 네이버가 돌려준 state가 다르면 로그인 교환을 시작하지 않습니다.
+		if (expectedState == null || !expectedState.equals(state)) {
+			throw new InvalidCredentialsException();
+		}
+		// 2. 서버가 Authorization Code를 네이버 Access Token으로 교환하고 기존 OAuth 회원 흐름을 수행합니다.
+		String accessToken = naverOAuthTokenVerifier.exchangeAuthorizationCode(code, state);
+		IssuedTokens tokens = oauthService.login("naver", accessToken);
+		ResponseCookie refreshCookie = refreshCookie(tokens.refreshToken(), jwtTokenProvider.getRefreshTokenValiditySeconds());
+		ResponseCookie clearStateCookie = ResponseCookie.from("naver_oauth_state", "")
+			.httpOnly(true)
+			.secure(naverFrontendRedirectUri.startsWith("https://"))
+			.sameSite(refreshCookieSameSite)
+			.path("/api/auth/naver/callback")
+			.maxAge(0)
+			.build();
+		ResponseCookie naverAccessCookie = ResponseCookie.from("naver_access_token", accessToken)
+			.httpOnly(true)
+			.secure(naverFrontendRedirectUri.startsWith("https://"))
+			.sameSite(refreshCookieSameSite)
+			.path("/api/auth/naver/disconnect")
+			.maxAge(2592000)
+			.build();
+		// 3. Refresh Token만 HttpOnly 쿠키에 저장하고 프런트엔드는 별도 콜백에서 세션 복구를 요청합니다.
+		return ResponseEntity.status(HttpStatus.FOUND)
+			.header(HttpHeaders.LOCATION, naverFrontendRedirectUri + "?naver=success")
+			.header(HttpHeaders.SET_COOKIE, refreshCookie.toString())
+			.header(HttpHeaders.SET_COOKIE, clearStateCookie.toString())
+			.header(HttpHeaders.SET_COOKIE, naverAccessCookie.toString())
+			.build();
+	}
+
+	/** 네이버 연결 해제 callback URL이 직접 호출될 때는 계정 삭제를 하지 않고 프런트엔드 콜백으로 안내합니다. */
+	@GetMapping("/naver/disconnect")
+	public ResponseEntity<Void> naverDisconnectCallback() {
+		return ResponseEntity.status(HttpStatus.FOUND)
+			.header(HttpHeaders.LOCATION, naverFrontendRedirectUri.replace("/auth/naver/callback", "/mypage"))
+			.build();
+	}
+
+	/** 인증된 네이버 회원의 토큰을 네이버에 폐기하고 내부 계정까지 일관되게 삭제합니다. */
+	@PostMapping("/naver/disconnect")
+	public ResponseEntity<Void> disconnectNaverMember(
+		@AuthenticationPrincipal Long memberId,
+		@CookieValue(name = "naver_access_token", required = false) String accessToken) {
+		if (memberId == null) {
+			throw new InvalidCredentialsException();
+		}
+		Member member = authService.getMember(memberId);
+		if (!"naver".equals(member.getOauthProvider())) {
+			throw new InvalidCredentialsException();
+		}
+		if (accessToken == null || accessToken.isBlank()) {
+			throw new OAuthProviderUnavailableException();
+		}
+		naverOAuthTokenVerifier.revokeAccessToken(accessToken);
+		authService.withdraw(memberId);
+		return ResponseEntity.noContent()
+			.header(HttpHeaders.SET_COOKIE, refreshCookie("", 0).toString())
+			.header(HttpHeaders.SET_COOKIE, ResponseCookie.from("naver_access_token", "")
+				.httpOnly(true)
+				.secure(naverFrontendRedirectUri.startsWith("https://"))
+				.sameSite(refreshCookieSameSite)
+				.path("/api/auth/naver/disconnect")
+				.maxAge(0)
+				.build().toString())
+			.build();
 	}
 
 	/**

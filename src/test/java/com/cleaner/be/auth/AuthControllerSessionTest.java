@@ -38,7 +38,7 @@ class AuthControllerSessionTest {
 		when(tokenProvider.getRefreshTokenValiditySeconds()).thenReturn(1209600L);
 
 		AuthController controller = new AuthController(authService, mock(OAuthService.class), refreshTokenService, tokenProvider,
-			true, "Strict", "http://localhost:3000");
+			mock(NaverOAuthTokenVerifier.class), true, "Strict", "http://localhost:3000");
 		MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
 
 		mockMvc.perform(post("/api/auth/login")
@@ -57,7 +57,7 @@ class AuthControllerSessionTest {
 		AuthService authService = mock(AuthService.class);
 		RefreshTokenService refreshTokenService = mock(RefreshTokenService.class);
 		AuthController controller = new AuthController(authService, mock(OAuthService.class), refreshTokenService,
-			mock(JwtTokenProvider.class), true, "Strict", "http://localhost:3000");
+			mock(JwtTokenProvider.class), mock(NaverOAuthTokenVerifier.class), true, "Strict", "http://localhost:3000");
 		MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
 
 		mockMvc.perform(post("/api/auth/refresh")
@@ -79,7 +79,7 @@ class AuthControllerSessionTest {
 		when(refreshTokenService.rotate("refresh")).thenReturn(java.util.Optional.of(new IssuedTokens(tokens, "next-refresh")));
 		when(tokenProvider.getRefreshTokenValiditySeconds()).thenReturn(1209600L);
 		AuthController controller = new AuthController(mock(AuthService.class), mock(OAuthService.class),
-			refreshTokenService, tokenProvider, true, "Strict", "http://localhost:3000");
+			refreshTokenService, tokenProvider, mock(NaverOAuthTokenVerifier.class), true, "Strict", "http://localhost:3000");
 		MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
 
 		mockMvc.perform(post("/api/auth/refresh")
@@ -94,7 +94,8 @@ class AuthControllerSessionTest {
 	void withdrawRequiresAuthenticatedMemberId() {
 		AuthService authService = mock(AuthService.class);
 		AuthController controller = new AuthController(authService, mock(OAuthService.class),
-			mock(RefreshTokenService.class), mock(JwtTokenProvider.class), true, "Strict", "http://localhost:3000");
+			mock(RefreshTokenService.class), mock(JwtTokenProvider.class),
+			mock(NaverOAuthTokenVerifier.class), true, "Strict", "http://localhost:3000");
 
 		assertThatThrownBy(() -> controller.withdraw(null)).isInstanceOf(InvalidCredentialsException.class);
 

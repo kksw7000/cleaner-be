@@ -48,6 +48,12 @@ google:
   client-id: ${GOOGLE_CLIENT_ID:}
   client-secret: ${GOOGLE_CLIENT_SECRET:}
 
+naver:
+  client-id: ${NAVER_CLIENT_ID:}
+  client-secret: ${NAVER_CLIENT_SECRET:}
+  redirect-uri: ${NAVER_REDIRECT_URI:http://localhost:8080/api/auth/naver/callback}
+  frontend-redirect-uri: ${NAVER_FRONTEND_REDIRECT_URI:http://localhost:3000/auth/naver/callback}
+
 server:
   port: ${PORT:8080}
   error:
@@ -61,3 +67,4 @@ logging:
     org.hibernate.SQL: OFF
     org.hibernate.orm.jdbc.bind: OFF
     org.springframework.jdbc.core: OFF
+
