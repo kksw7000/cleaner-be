@@ -21,9 +21,14 @@ FLYWAY_ENABLED=true
 # Google OAuth 설정
 # GOOGLE_CLIENT_ID=Google_OAuth_클라이언트_ID
 # GOOGLE_CLIENT_SECRET=Google_OAuth_클라이언트_시크릿
+# Naver OAuth 설정
+# NAVER_CLIENT_ID=Naver_OAuth_클라이언트_ID
+# NAVER_CLIENT_SECRET=Naver_OAuth_클라이언트_시크릿
+# NAVER_REDIRECT_URI=https://cleaner-be.onrender.com/api/auth/naver/callback
+# NAVER_FRONTEND_REDIRECT_URI=https://cleaner-fe.netlify.app/auth/naver/callback
 ```
 
-`JWT_SECRET`은 Base64 형식이어야 하며 디코딩한 값이 최소 32바이트여야 합니다. 로컬 HTTP 환경에서는 refresh 쿠키의 `JWT_REFRESH_COOKIE_SECURE`를 `false`로 설정하고, HTTPS 환경에서는 `true`로 설정합니다. Google 로그인을 사용하려면 Google Cloud Console에서 OAuth 클라이언트를 만들고 `GOOGLE_CLIENT_ID`를 설정합니다. Client Secret은 서버 환경에만 보관하며 프런트엔드에 전달하지 않습니다.
+`JWT_SECRET`은 Base64 형식이어야 하며 디코딩한 값이 최소 32바이트여야 합니다. 로컬 HTTP 환경에서는 refresh 쿠키의 `JWT_REFRESH_COOKIE_SECURE`를 `false`로 설정하고, HTTPS 환경에서는 `true`로 설정합니다. Google 로그인을 사용하려면 Google Cloud Console에서 OAuth 클라이언트를 만들고 `GOOGLE_CLIENT_ID`를 설정합니다. 네이버 로그인을 사용하려면 네이버 개발자 센터에서 애플리케이션을 등록하고 `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`, 프런트엔드 콜백 주소와 일치하는 `NAVER_REDIRECT_URI`를 설정합니다. Client Secret은 서버 환경에만 보관하며 프런트엔드에 전달하지 않습니다.
 
 V20 Flyway 마이그레이션은 이미 생성된 Kakao 회원 중 이메일이 없는 계정과의 DB 호환을 위해 `members.email`의 NOT NULL 제약을 해제합니다. Flyway 이력이 있는 환경에서는 적용된 마이그레이션 파일을 삭제하거나 이름을 변경하지 마세요. 현재 신규 로그인 및 회원가입 흐름은 이메일을 필수로 요구합니다.
 
