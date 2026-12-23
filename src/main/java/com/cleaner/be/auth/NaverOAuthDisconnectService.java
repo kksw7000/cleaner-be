@@ -8,6 +8,7 @@ import java.util.Optional;
 
 import org.springframework.stereotype.Service;
 
+/** Verifies Naver token ownership and coordinates resumable external revocation with member deletion. */
 @Service
 public class NaverOAuthDisconnectService {
 
@@ -15,6 +16,7 @@ public class NaverOAuthDisconnectService {
 	private final NaverOAuthTokenVerifier tokenVerifier;
 	private final OAuthDisconnectAttemptService attemptService;
 
+	/** Injects member lookup/deletion, Naver token verification, and the short-lived attempt transactions. */
 	public NaverOAuthDisconnectService(AuthService authService, NaverOAuthTokenVerifier tokenVerifier,
 		OAuthDisconnectAttemptService attemptService) {
 		this.authService = authService;
@@ -22,6 +24,7 @@ public class NaverOAuthDisconnectService {
 		this.attemptService = attemptService;
 	}
 
+	/** Verifies token ownership, persists each revoke transition, and delegates deletion to a locked final transaction. */
 	public void disconnect(Long memberId, String accessToken) {
 		if (memberId == null) {
 			throw new InvalidCredentialsException();
@@ -34,11 +37,13 @@ public class NaverOAuthDisconnectService {
 		}
 
 		Optional<OAuthDisconnectAttempt> existing = attemptService.findByMemberId(memberId);
+		String expectedAttemptTokenHash;
 		if (existing.isPresent()) {
 			OAuthDisconnectAttempt attempt = existing.get();
 			if (!attempt.matchesProviderUserId(providerUserId)) {
 				throw new InvalidCredentialsException();
 			}
+			expectedAttemptTokenHash = attempt.getAccessTokenHash();
 
 			// A completed revocation lets deletion resume without the old cookie; a newer login token starts a new revoke step.
 			if (attempt.isProviderRevoked()) {
@@ -53,6 +58,7 @@ public class NaverOAuthDisconnectService {
 						tokenVerifier.revokeAccessToken(accessToken);
 						attemptService.markProviderRevoked(memberId, providerUserId, accessTokenHash);
 					}
+					expectedAttemptTokenHash = accessTokenHash;
 				}
 			} else {
 				if (accessToken == null || accessToken.isBlank()) {
@@ -60,10 +66,15 @@ public class NaverOAuthDisconnectService {
 				}
 				String accessTokenHash = hashAccessToken(accessToken);
 				if (!attempt.matches(providerUserId, accessTokenHash)) {
-					throw new InvalidCredentialsException();
+					OAuthUserInfo userInfo = tokenVerifier.verify(accessToken);
+					if (!providerUserId.equals(userInfo.providerUserId())) {
+						throw new InvalidCredentialsException();
+					}
+					attemptService.replacePendingToken(memberId, providerUserId, accessTokenHash);
 				}
 				tokenVerifier.revokeAccessToken(accessToken);
 				attemptService.markProviderRevoked(memberId, providerUserId, accessTokenHash);
+				expectedAttemptTokenHash = accessTokenHash;
 			}
 		} else {
 			if (accessToken == null || accessToken.isBlank()) {
@@ -77,11 +88,13 @@ public class NaverOAuthDisconnectService {
 			attemptService.prepare(memberId, providerUserId, accessTokenHash);
 			tokenVerifier.revokeAccessToken(accessToken);
 			attemptService.markProviderRevoked(memberId, providerUserId, accessTokenHash);
+			expectedAttemptTokenHash = accessTokenHash;
 		}
 
-		authService.withdraw(memberId);
+		attemptService.withdrawIfProviderRevoked(memberId, providerUserId, expectedAttemptTokenHash);
 	}
 
+	/** Creates a stable, non-reversible fingerprint for matching retries without persisting the provider token. */
 	private String hashAccessToken(String accessToken) {
 		try {
 			byte[] digest = MessageDigest.getInstance("SHA-256").digest(accessToken.getBytes(StandardCharsets.UTF_8));

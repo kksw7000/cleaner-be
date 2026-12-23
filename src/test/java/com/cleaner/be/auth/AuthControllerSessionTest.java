@@ -112,6 +112,7 @@ class AuthControllerSessionTest {
 		verify(authService).withdraw(42L);
 	}
 
+	/** Rejects an untrusted callback state before exchanging its authorization code. */
 	@Test
 	void naverPostCallbackRejectsStateNotIssuedByTheServer() {
 		NaverOAuthTokenVerifier tokenVerifier = mock(NaverOAuthTokenVerifier.class);
@@ -126,6 +127,7 @@ class AuthControllerSessionTest {
 		verify(tokenVerifier, never()).exchangeAuthorizationCode("code", "request-state");
 	}
 
+	/** Confirms a successful callback issues the disconnect token and clears the state cookie at matching paths. */
 	@Test
 	void naverPostCallbackSetsDisconnectCookieAndClearsStateCookie() {
 		OAuthService oauthService = mock(OAuthService.class);

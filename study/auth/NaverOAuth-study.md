@@ -15,6 +15,6 @@ POST `/api/auth/oauth/naver/callback` 호환 경로도 서버 발급 state 쿠�
 
 네이버 개발자 센터에는 로그인 callback으로 `https://cleaner-be.onrender.com/api/auth/naver/callback`을 등록하고, 연결 해제 callback으로 `https://cleaner-be.onrender.com/api/auth/naver/disconnect`를 등록합니다. 프런트엔드 callback은 기존 계정 토큰을 먼저 비운 뒤 새 Refresh Token으로 Access Token을 복구해 계정 간 프로필 혼합을 방지합니다.
 
-연결 해제는 먼저 내부 회원의 `oauthProviderUserId`와 네이버 Access Token의 프로필 ID가 일치하는지 확인합니다. 그 후 `oauth_disconnect_attempts`에 회원 ID, 제공자 ID, 토큰 해시와 폐기 완료 상태를 기록해 네이버 폐기와 내부 회원 삭제를 별도 단계로 처리합니다. 외부 폐기가 성공한 뒤 DB 삭제가 실패하면 저장된 폐기 상태를 확인해 네이버 호출이나 이전 토큰 쿠키 없이 내부 삭제만 재시도할 수 있습니다. 폐기 완료 전 재시도에는 동일한 토큰 해시가 필요하며, 원문 토큰은 DB에 저장하지 않습니다.
+연결 해제는 먼저 내부 회원의 `oauthProviderUserId`와 네이버 Access Token의 프로필 ID가 일치하는지 확인합니다. 그 후 `oauth_disconnect_attempts`에 회원 ID, 제공자 ID, 토큰 해시와 폐기 완료 상태를 기록해 네이버 폐기와 내부 회원 삭제를 별도 단계로 처리합니다. 삭제 직전에는 행 잠금으로 같은 시도의 토큰 해시와 폐기 완료 상태를 다시 확인하고, 그 검증과 회원 삭제를 한 DB 트랜잭션으로 묶어 동시 재시도와 경합하지 않게 합니다. 외부 폐기가 성공한 뒤 DB 삭제가 실패하면 저장된 폐기 상태를 확인해 네이버 호출이나 이전 토큰 쿠키 없이 내부 삭제만 재시도할 수 있습니다. 폐기 완료 전 재시도는 기존 토큰 해시가 일치하면 이어서 처리하고, 새 토큰이면 같은 네이버 사용자 ID를 검증한 뒤 해시를 교체하고 폐기를 재개합니다. 원문 토큰은 DB에 저장하지 않습니다.
 
 로그인 요청에는 `locale=ko_KR`을 전달해 네이버 인증 화면에 한국어 표시를 요청합니다. 다만 네이버 공식 OAuth 명세의 인증 요청 변수에는 `locale`이 포함되지 않으므로, 실제 언어는 네이버가 브라우저 설정과 서비스 정책을 기준으로 결정할 수 있습니다.

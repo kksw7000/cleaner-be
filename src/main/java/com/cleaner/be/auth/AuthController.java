@@ -197,6 +197,7 @@ public class AuthController {
 		return ResponseEntity.ok().header(HttpHeaders.SET_COOKIE, refreshCookie.toString()).body(tokens.accessTokenResponse());
 	}
 
+	/** Issues the refresh and disconnect cookies while clearing the callback state cookie. */
 	private ResponseEntity<TokenResponse> naverOAuthTokenResponse(IssuedTokens tokens, String naverAccessToken) {
 		return ResponseEntity.ok()
 			.header(HttpHeaders.SET_COOKIE,
@@ -217,6 +218,7 @@ public class AuthController {
 			.build();
 	}
 
+	/** Creates or clears the state cookie at the same `/api/auth` path used by the configuration endpoint. */
 	private ResponseCookie naverOAuthStateCookie(String value, long maxAgeSeconds) {
 		return ResponseCookie.from("naver_oauth_state", value)
 			.httpOnly(true)
@@ -227,10 +229,12 @@ public class AuthController {
 			.build();
 	}
 
+	/** Issues the Naver token only to its disconnect endpoint, matching the path used when clearing it. */
 	private ResponseCookie naverAccessCookie(String value) {
 		return naverAccessCookie(value, 2592000);
 	}
 
+	/** Creates or clears the disconnect token cookie with identical attributes so the browser targets the same cookie. */
 	private ResponseCookie naverAccessCookie(String value, long maxAgeSeconds) {
 		return ResponseCookie.from("naver_access_token", value)
 			.httpOnly(true)
