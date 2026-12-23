@@ -92,4 +92,28 @@ class OAuthServiceTest {
 		verify(memberRepository, never()).findByEmail(any(String.class));
 		verify(oauthIdentityRepository, never()).save(any(OAuthIdentity.class));
 	}
+
+	/** 이메일을 제공하지 않은 외부 프로필은 회원을 만들지 않습니다. */
+	@Test
+	void rejectsMissingEmail() {
+		when(verifier.verify("provider-token"))
+			.thenReturn(new OAuthUserInfo("google-sub-4", null, "Person"));
+
+		assertThatThrownBy(() -> oauthService.login("google", "provider-token"))
+			.isInstanceOf(InvalidCredentialsException.class);
+	}
+
+	/** 회원 컬럼 길이를 넘는 OAuth 프로필은 DB 오류 대신 인증 실패로 거부합니다. */
+	@Test
+	void rejectsOAuthProfileExceedingMemberColumnLength() {
+		String longEmail = "a".repeat(51) + "@example.com";
+		when(verifier.verify("provider-token"))
+			.thenReturn(new OAuthUserInfo("google-sub-5", longEmail, "Person"));
+
+		assertThatThrownBy(() -> oauthService.login("google", "provider-token"))
+			.isInstanceOf(InvalidCredentialsException.class);
+
+		verify(memberRepository, never()).save(any(Member.class));
+		verify(oauthIdentityRepository, never()).save(any(OAuthIdentity.class));
+	}
 }

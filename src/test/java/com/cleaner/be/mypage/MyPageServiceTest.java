@@ -12,6 +12,8 @@ import com.cleaner.be.auth.AuthService;
 import com.cleaner.be.auth.DuplicateEmailException;
 import com.cleaner.be.auth.InvalidCredentialsException;
 import com.cleaner.be.auth.InvalidCurrentPasswordException;
+import com.cleaner.be.auth.Member;
+import com.cleaner.be.auth.MemberRepository;
 import com.cleaner.be.auth.dto.LoginRequest;
 import com.cleaner.be.auth.dto.SignupRequest;
 import com.cleaner.be.auth.dto.SignupResponse;
@@ -29,6 +31,9 @@ class MyPageServiceTest {
 
 	@Autowired
 	private MyPageService myPageService;
+
+	@Autowired
+	private MemberRepository memberRepository;
 
 	/** 마이페이지가 비밀번호 등 내부 인증 정보를 제외한 프로필만 반환하는지 확인합니다. */
 	@Test
@@ -69,6 +74,19 @@ class MyPageServiceTest {
 		assertThatThrownBy(() -> myPageService.updateMyPage(signupResponse.id(),
 			new UpdateMyPageRequest("already@example.com", "변경 사용자", "010-1111-3333")))
 			.isInstanceOf(DuplicateEmailException.class);
+	}
+
+	/** 이메일이 없는 기존 소셜 회원도 null 상태를 유지하며 다른 프로필을 수정합니다. */
+	@Test
+	void 이메일이_없는_소셜_회원도_프로필을_수정한다() {
+		Member member = memberRepository.save(new Member(null, null, "기존 소셜 사용자", null));
+
+		MyPageResponse response = myPageService.updateMyPage(member.getId(),
+			new UpdateMyPageRequest(null, "수정한 소셜 사용자", "01033334444"));
+
+		assertThat(response.email()).isNull();
+		assertThat(response.name()).isEqualTo("수정한 소셜 사용자");
+		assertThat(response.phoneNumber()).isEqualTo("01033334444");
 	}
 
 	/** 현재 비밀번호 검증 후 새 비밀번호만 유효해지고 이전 비밀번호는 거부되는지 확인합니다. */

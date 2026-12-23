@@ -1,6 +1,7 @@
 package com.cleaner.be.mypage;
 
 import java.util.Locale;
+import java.util.Objects;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -50,14 +51,16 @@ public class MyPageService {
 	public MyPageResponse updateMyPage(Long memberId, UpdateMyPageRequest request) {
 		Member member = memberRepository.findById(memberId)
 			.orElseThrow(InvalidCredentialsException::new);
-		// 가입 처리와 같은 기준을 적용해 조회·로그인에 사용되는 이메일 형식을 일관되게 유지합니다.
-		String email = request.email().trim().toLowerCase(Locale.ROOT);
+		// 요청에서 이메일을 생략하면 기존 이메일을 유지해 부분 프로필 변경이 다른 계정 정보에 영향을 주지 않게 합니다.
+		String email = request.email() == null || request.email().isBlank()
+			? member.getEmail()
+			: request.email().trim().toLowerCase(Locale.ROOT);
 		String phoneNumber = request.phoneNumber().replaceAll("[^0-9]", "");
 
-		if (!member.getEmail().equals(email) && memberRepository.findByEmail(email).isPresent()) {
+		if (email != null && !Objects.equals(member.getEmail(), email) && memberRepository.findByEmail(email).isPresent()) {
 			throw new DuplicateEmailException();
 		}
-		if (!member.getPhoneNumber().equals(phoneNumber) && memberRepository.findByPhoneNumber(phoneNumber).isPresent()) {
+		if (!Objects.equals(member.getPhoneNumber(), phoneNumber) && memberRepository.findByPhoneNumber(phoneNumber).isPresent()) {
 			throw new DuplicatePhoneNumberException();
 		}
 
