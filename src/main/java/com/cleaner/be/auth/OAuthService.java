@@ -8,7 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 
-/** 소셜 로그인 공통 흐름입니다. 제공자 토큰을 검증하고 회원을 조회하거나 생성합니다. */
+/** 소셜 로그인 공통 흐름입니다. 제공자 토큰 또는 OAuth2 Client 정보를 검증하고 회원을 조회하거나 생성합니다. */
 @Service
 public class OAuthService {
 	private final MemberRepository memberRepository;
@@ -31,13 +31,24 @@ public class OAuthService {
 		String normalizedProvider = provider.trim().toLowerCase(Locale.ROOT);
 		OAuthTokenVerifier verifier = tokenVerifiers.stream().filter(candidate -> candidate.supports(normalizedProvider))
 			.findFirst().orElseThrow(UnsupportedOAuthProviderException::new);
-		OAuthUserInfo userInfo = verifier.verify(accessToken);
+		return loginWithUserInfo(normalizedProvider, verifier.verify(accessToken));
+	}
+
+	/** OAuth2 Client가 검증한 사용자 정보로 회원 연결과 내부 토큰 발급을 처리합니다. */
+	@Transactional
+	public IssuedTokens loginWithUserInfo(String provider, OAuthUserInfo userInfo) {
+		String normalizedProvider = provider.trim().toLowerCase(Locale.ROOT);
 		if (userInfo == null || isBlank(userInfo.providerUserId()) || isBlank(userInfo.email()) || isBlank(userInfo.name())) {
 			throw new InvalidCredentialsException();
 		}
+		String providerUserId = userInfo.providerUserId().trim();
 		String normalizedEmail = userInfo.email().trim().toLowerCase(Locale.ROOT);
+		String name = userInfo.name().trim();
+		if (providerUserId.length() > 100 || normalizedEmail.length() > 50 || name.length() > 30) {
+			throw new InvalidCredentialsException();
+		}
 		Optional<OAuthIdentity> identity = oauthIdentityRepository
-			.findByProviderAndProviderUserId(normalizedProvider, userInfo.providerUserId());
+			.findByProviderAndProviderUserId(normalizedProvider, providerUserId);
 		Member member;
 		if (identity.isPresent()) {
 			member = identity.get().getMember();
@@ -46,9 +57,8 @@ public class OAuthService {
 			if (memberRepository.findByEmail(normalizedEmail).isPresent()) {
 				throw new OAuthEmailAlreadyRegisteredException();
 			}
-			member = memberRepository.save(Member.fromOAuth(normalizedEmail, userInfo.name().trim(), normalizedProvider,
-				userInfo.providerUserId()));
-			oauthIdentityRepository.save(new OAuthIdentity(member, normalizedProvider, userInfo.providerUserId()));
+			member = memberRepository.save(Member.fromOAuth(normalizedEmail, name, normalizedProvider, providerUserId));
+			oauthIdentityRepository.save(new OAuthIdentity(member, normalizedProvider, providerUserId));
 		}
 		if (member.isSuspended()) {
 			throw new SuspendedMemberException();

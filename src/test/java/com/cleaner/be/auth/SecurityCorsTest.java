@@ -1,6 +1,7 @@
 package com.cleaner.be.auth;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -42,5 +43,14 @@ class SecurityCorsTest {
 			.andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS, "true"))
 			.andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_METHODS, containsString("POST")))
 			.andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_HEADERS, containsString("Authorization")));
+	}
+
+	/** Kakao 로그인 시작 경로가 인가 요청을 만들고 state가 포함된 Kakao URL로 리다이렉트합니다. */
+	@Test
+	void kakaoAuthorizationEndpointStartsOAuthFlow() throws Exception {
+		mockMvc.perform(get("/oauth2/authorization/kakao"))
+			.andExpect(status().is3xxRedirection())
+			.andExpect(header().string(HttpHeaders.LOCATION, containsString("https://kauth.kakao.com/oauth/authorize")))
+			.andExpect(header().string(HttpHeaders.LOCATION, containsString("state=")));
 	}
 }
