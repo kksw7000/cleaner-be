@@ -37,65 +37,70 @@ public class NaverOAuthDisconnectService {
 		}
 
 		Optional<OAuthDisconnectAttempt> existing = attemptService.findByMemberId(memberId);
-		String expectedAttemptTokenHash;
-		if (existing.isPresent()) {
-			OAuthDisconnectAttempt attempt = existing.get();
-			if (!attempt.matchesProviderUserId(providerUserId)) {
-				throw new InvalidCredentialsException();
-			}
-			expectedAttemptTokenHash = attempt.getAccessTokenHash();
+		String expectedAttemptTokenHash = existing.isPresent()
+			? resumeAttempt(existing.get(), memberId, providerUserId, accessToken)
+			: startAttempt(memberId, providerUserId, accessToken);
+		attemptService.withdrawIfProviderRevoked(memberId, providerUserId, expectedAttemptTokenHash);
+	}
 
-			// A completed revocation lets deletion resume without the old cookie; a newer login token starts a new revoke step.
-			if (attempt.isProviderRevoked()) {
-				if (accessToken != null && !accessToken.isBlank()) {
-					String accessTokenHash = hashAccessToken(accessToken);
-					if (!attempt.matches(providerUserId, accessTokenHash)) {
-						OAuthUserInfo userInfo = tokenVerifier.verify(accessToken);
-						if (!providerUserId.equals(userInfo.providerUserId())) {
-							throw new InvalidCredentialsException();
-						}
-						attemptService.prepareProviderRetry(memberId, providerUserId, accessTokenHash);
-						tokenVerifier.revokeAccessToken(accessToken);
-						attemptService.markProviderRevoked(memberId, providerUserId, accessTokenHash);
-					}
-					expectedAttemptTokenHash = accessTokenHash;
-				}
-			} else {
-				if (accessToken == null || accessToken.isBlank()) {
-					throw new InvalidCredentialsException();
-				}
-				String accessTokenHash = hashAccessToken(accessToken);
-				if (!attempt.matches(providerUserId, accessTokenHash)) {
-					OAuthUserInfo userInfo = tokenVerifier.verify(accessToken);
-					if (!providerUserId.equals(userInfo.providerUserId())) {
-						throw new InvalidCredentialsException();
-					}
-					attemptService.replacePendingToken(memberId, providerUserId, accessTokenHash);
-				}
-				tokenVerifier.revokeAccessToken(accessToken);
-				attemptService.markProviderRevoked(memberId, providerUserId, accessTokenHash);
-				expectedAttemptTokenHash = accessTokenHash;
-			}
-		} else {
-			if (accessToken == null || accessToken.isBlank()) {
+	/** Verifies or resumes an existing attempt and returns its fingerprint for the locked delete check. */
+	private String resumeAttempt(OAuthDisconnectAttempt attempt, Long memberId, String providerUserId, String accessToken) {
+		if (!attempt.matchesProviderUserId(providerUserId)) {
+			throw new InvalidCredentialsException();
+		}
+		if (accessToken == null || accessToken.isBlank()) {
+			if (!attempt.isProviderRevoked()) {
 				throw new InvalidCredentialsException();
 			}
-			String accessTokenHash = hashAccessToken(accessToken);
-			OAuthUserInfo userInfo = tokenVerifier.verify(accessToken);
-			if (!providerUserId.equals(userInfo.providerUserId())) {
-				throw new InvalidCredentialsException();
-			}
-			attemptService.prepare(memberId, providerUserId, accessTokenHash);
-			tokenVerifier.revokeAccessToken(accessToken);
-			attemptService.markProviderRevoked(memberId, providerUserId, accessTokenHash);
-			expectedAttemptTokenHash = accessTokenHash;
+			return attempt.getAccessTokenHash();
 		}
 
-		attemptService.withdrawIfProviderRevoked(memberId, providerUserId, expectedAttemptTokenHash);
+		String accessTokenHash = hashAccessToken(accessToken);
+		if (attempt.matches(providerUserId, accessTokenHash)) {
+			if (!attempt.isProviderRevoked()) {
+				revokeAndMark(memberId, providerUserId, accessToken, accessTokenHash);
+			}
+			return accessTokenHash;
+		}
+
+		verifyTokenOwner(accessToken, providerUserId);
+		if (attempt.isProviderRevoked()) {
+			attemptService.prepareProviderRetry(memberId, providerUserId, accessTokenHash);
+		} else {
+			attemptService.replacePendingToken(memberId, providerUserId, accessTokenHash);
+		}
+		revokeAndMark(memberId, providerUserId, accessToken, accessTokenHash);
+		return accessTokenHash;
+	}
+
+	/** Creates an attempt only after validating the token owner, then revokes and records that exact token. */
+	private String startAttempt(Long memberId, String providerUserId, String accessToken) {
+		String accessTokenHash = hashAccessToken(accessToken);
+		verifyTokenOwner(accessToken, providerUserId);
+		attemptService.prepare(memberId, providerUserId, accessTokenHash);
+		revokeAndMark(memberId, providerUserId, accessToken, accessTokenHash);
+		return accessTokenHash;
+	}
+
+	/** Confirms that the external token belongs to the authenticated member before any attempt is changed. */
+	private void verifyTokenOwner(String accessToken, String providerUserId) {
+		OAuthUserInfo userInfo = tokenVerifier.verify(accessToken);
+		if (!providerUserId.equals(userInfo.providerUserId())) {
+			throw new InvalidCredentialsException();
+		}
+	}
+
+	/** Performs the network revoke and persists completion in a separate transaction for recoverability. */
+	private void revokeAndMark(Long memberId, String providerUserId, String accessToken, String accessTokenHash) {
+		tokenVerifier.revokeAccessToken(accessToken);
+		attemptService.markProviderRevoked(memberId, providerUserId, accessTokenHash);
 	}
 
 	/** Creates a stable, non-reversible fingerprint for matching retries without persisting the provider token. */
 	private String hashAccessToken(String accessToken) {
+		if (accessToken == null || accessToken.isBlank()) {
+			throw new InvalidCredentialsException();
+		}
 		try {
 			byte[] digest = MessageDigest.getInstance("SHA-256").digest(accessToken.getBytes(StandardCharsets.UTF_8));
 			return HexFormat.of().formatHex(digest);

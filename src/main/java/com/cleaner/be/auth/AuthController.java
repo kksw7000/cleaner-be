@@ -121,13 +121,10 @@ public class AuthController {
 		// 2. 서버가 Authorization Code를 네이버 Access Token으로 교환하고 기존 OAuth 회원 흐름을 수행합니다.
 		String accessToken = naverOAuthTokenVerifier.exchangeAuthorizationCode(code, state);
 		IssuedTokens tokens = oauthService.login("naver", accessToken);
-		ResponseCookie refreshCookie = refreshCookie(tokens.refreshToken(), jwtTokenProvider.getRefreshTokenValiditySeconds());
 		// 3. 브라우저에 토큰 쿠키를 저장하고 프런트엔드는 별도 콜백에서 내부 세션 복구를 요청합니다.
 		return ResponseEntity.status(HttpStatus.FOUND)
+			.headers(headers -> headers.addAll(naverOAuthCookieHeaders(tokens, accessToken)))
 			.header(HttpHeaders.LOCATION, naverFrontendRedirectUri + "?naver=success")
-			.header(HttpHeaders.SET_COOKIE, refreshCookie.toString())
-			.header(HttpHeaders.SET_COOKIE, naverOAuthStateCookie("", 0).toString())
-			.header(HttpHeaders.SET_COOKIE, naverAccessCookie(accessToken).toString())
 			.build();
 	}
 
@@ -200,11 +197,18 @@ public class AuthController {
 	/** Issues the refresh and disconnect cookies while clearing the callback state cookie. */
 	private ResponseEntity<TokenResponse> naverOAuthTokenResponse(IssuedTokens tokens, String naverAccessToken) {
 		return ResponseEntity.ok()
-			.header(HttpHeaders.SET_COOKIE,
-				refreshCookie(tokens.refreshToken(), jwtTokenProvider.getRefreshTokenValiditySeconds()).toString())
-			.header(HttpHeaders.SET_COOKIE, naverOAuthStateCookie("", 0).toString())
-			.header(HttpHeaders.SET_COOKIE, naverAccessCookie(naverAccessToken).toString())
+			.headers(headers -> headers.addAll(naverOAuthCookieHeaders(tokens, naverAccessToken)))
 			.body(tokens.accessTokenResponse());
+	}
+
+	/** Shares identical refresh, state-clear, and disconnect cookie headers between both callback routes. */
+	private HttpHeaders naverOAuthCookieHeaders(IssuedTokens tokens, String naverAccessToken) {
+		HttpHeaders headers = new HttpHeaders();
+		headers.add(HttpHeaders.SET_COOKIE,
+			refreshCookie(tokens.refreshToken(), jwtTokenProvider.getRefreshTokenValiditySeconds()).toString());
+		headers.add(HttpHeaders.SET_COOKIE, naverOAuthStateCookie("", 0).toString());
+		headers.add(HttpHeaders.SET_COOKIE, naverAccessCookie(naverAccessToken).toString());
+		return headers;
 	}
 
 	/** 발급과 로그아웃 쿠키가 같은 보안 속성을 사용하도록 생성 경로를 한곳에 둡니다. */

@@ -38,9 +38,8 @@ public class OAuthDisconnectAttemptService {
 	/** Persists a new verified token fingerprint before revoking a token after a completed earlier attempt. */
 	@Transactional
 	public void prepareProviderRetry(Long memberId, String providerUserId, String accessTokenHash) {
-		OAuthDisconnectAttempt attempt = repository.findByMemberIdForUpdate(memberId)
-			.orElseThrow(() -> new IllegalStateException("OAuth disconnect attempt was not prepared"));
-		if (!attempt.matchesProviderUserId(providerUserId) || !attempt.isProviderRevoked()) {
+		OAuthDisconnectAttempt attempt = requireProviderAttemptForUpdate(memberId, providerUserId);
+		if (!attempt.isProviderRevoked()) {
 			throw new InvalidCredentialsException();
 		}
 		attempt.prepareProviderRetry(accessTokenHash);
@@ -49,9 +48,8 @@ public class OAuthDisconnectAttemptService {
 	/** Replaces a pending attempt's fingerprint only after its caller verified the new token's provider owner. */
 	@Transactional
 	public void replacePendingToken(Long memberId, String providerUserId, String accessTokenHash) {
-		OAuthDisconnectAttempt attempt = repository.findByMemberIdForUpdate(memberId)
-			.orElseThrow(() -> new IllegalStateException("OAuth disconnect attempt was not prepared"));
-		if (!attempt.matchesProviderUserId(providerUserId) || attempt.isProviderRevoked()) {
+		OAuthDisconnectAttempt attempt = requireProviderAttemptForUpdate(memberId, providerUserId);
+		if (attempt.isProviderRevoked()) {
 			throw new InvalidCredentialsException();
 		}
 		attempt.replacePendingAccessTokenHash(accessTokenHash);
@@ -60,8 +58,7 @@ public class OAuthDisconnectAttemptService {
 	/** Commits the revoke-complete marker separately so a later member-delete rollback can resume safely. */
 	@Transactional
 	public void markProviderRevoked(Long memberId, String providerUserId, String accessTokenHash) {
-		OAuthDisconnectAttempt attempt = repository.findByMemberIdForUpdate(memberId)
-			.orElseThrow(() -> new IllegalStateException("OAuth disconnect attempt was not prepared"));
+		OAuthDisconnectAttempt attempt = requireAttemptForUpdate(memberId);
 		requireMatchingAttempt(attempt, providerUserId, accessTokenHash);
 		attempt.markProviderRevoked();
 	}
@@ -69,12 +66,27 @@ public class OAuthDisconnectAttemptService {
 	/** Locks and revalidates the exact completed attempt before deleting its member in the same transaction. */
 	@Transactional
 	public void withdrawIfProviderRevoked(Long memberId, String providerUserId, String accessTokenHash) {
-		OAuthDisconnectAttempt attempt = repository.findByMemberIdForUpdate(memberId)
-			.orElseThrow(InvalidCredentialsException::new);
-		if (!attempt.matches(providerUserId, accessTokenHash) || !attempt.isProviderRevoked()) {
+		OAuthDisconnectAttempt attempt = requireAttemptForUpdate(memberId);
+		requireMatchingAttempt(attempt, providerUserId, accessTokenHash);
+		if (!attempt.isProviderRevoked()) {
 			throw new InvalidCredentialsException();
 		}
 		authService.withdraw(memberId);
+	}
+
+	/** Requires a prepared attempt while holding its row lock for the current transaction. */
+	private OAuthDisconnectAttempt requireAttemptForUpdate(Long memberId) {
+		return repository.findByMemberIdForUpdate(memberId)
+			.orElseThrow(InvalidCredentialsException::new);
+	}
+
+	/** Requires the locked attempt to belong to the authenticated member's Naver identity. */
+	private OAuthDisconnectAttempt requireProviderAttemptForUpdate(Long memberId, String providerUserId) {
+		OAuthDisconnectAttempt attempt = requireAttemptForUpdate(memberId);
+		if (!attempt.matchesProviderUserId(providerUserId)) {
+			throw new InvalidCredentialsException();
+		}
+		return attempt;
 	}
 
 	/** Rejects an existing attempt unless both its provider owner and token fingerprint match. */
