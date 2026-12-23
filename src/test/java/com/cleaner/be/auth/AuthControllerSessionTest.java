@@ -1,6 +1,8 @@
 package com.cleaner.be.auth;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -18,6 +20,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import com.cleaner.be.auth.dto.LoginRequest;
 import com.cleaner.be.auth.dto.LoginResponse;
+import com.cleaner.be.auth.dto.NaverOAuthCallbackRequest;
 import com.cleaner.be.auth.dto.TokenResponse;
 
 /** JWT 로그인 HTTP 응답과 refresh token 쿠키를 검증합니다. */
@@ -38,7 +41,8 @@ class AuthControllerSessionTest {
 		when(tokenProvider.getRefreshTokenValiditySeconds()).thenReturn(1209600L);
 
 		AuthController controller = new AuthController(authService, mock(OAuthService.class), refreshTokenService, tokenProvider,
-			mock(NaverOAuthTokenVerifier.class), true, "Strict", "http://localhost:3000");
+			mock(NaverOAuthTokenVerifier.class), mock(NaverOAuthDisconnectService.class),
+			true, "Strict", "http://localhost:3000", "http://localhost:3000/auth/naver/callback");
 		MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
 
 		mockMvc.perform(post("/api/auth/login")
@@ -57,7 +61,9 @@ class AuthControllerSessionTest {
 		AuthService authService = mock(AuthService.class);
 		RefreshTokenService refreshTokenService = mock(RefreshTokenService.class);
 		AuthController controller = new AuthController(authService, mock(OAuthService.class), refreshTokenService,
-			mock(JwtTokenProvider.class), mock(NaverOAuthTokenVerifier.class), true, "Strict", "http://localhost:3000");
+			mock(JwtTokenProvider.class), mock(NaverOAuthTokenVerifier.class),
+			mock(NaverOAuthDisconnectService.class), true, "Strict", "http://localhost:3000",
+			"http://localhost:3000/auth/naver/callback");
 		MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
 
 		mockMvc.perform(post("/api/auth/refresh")
@@ -79,7 +85,9 @@ class AuthControllerSessionTest {
 		when(refreshTokenService.rotate("refresh")).thenReturn(java.util.Optional.of(new IssuedTokens(tokens, "next-refresh")));
 		when(tokenProvider.getRefreshTokenValiditySeconds()).thenReturn(1209600L);
 		AuthController controller = new AuthController(mock(AuthService.class), mock(OAuthService.class),
-			refreshTokenService, tokenProvider, mock(NaverOAuthTokenVerifier.class), true, "Strict", "http://localhost:3000");
+			refreshTokenService, tokenProvider, mock(NaverOAuthTokenVerifier.class),
+			mock(NaverOAuthDisconnectService.class), true, "Strict", "http://localhost:3000",
+			"http://localhost:3000/auth/naver/callback");
 		MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
 
 		mockMvc.perform(post("/api/auth/refresh")
@@ -95,12 +103,53 @@ class AuthControllerSessionTest {
 		AuthService authService = mock(AuthService.class);
 		AuthController controller = new AuthController(authService, mock(OAuthService.class),
 			mock(RefreshTokenService.class), mock(JwtTokenProvider.class),
-			mock(NaverOAuthTokenVerifier.class), true, "Strict", "http://localhost:3000");
+			mock(NaverOAuthTokenVerifier.class), mock(NaverOAuthDisconnectService.class),
+			true, "Strict", "http://localhost:3000", "http://localhost:3000/auth/naver/callback");
 
 		assertThatThrownBy(() -> controller.withdraw(null)).isInstanceOf(InvalidCredentialsException.class);
 
 		controller.withdraw(42L);
 		verify(authService).withdraw(42L);
+	}
+
+	/** Rejects an untrusted callback state before exchanging its authorization code. */
+	@Test
+	void naverPostCallbackRejectsStateNotIssuedByTheServer() {
+		NaverOAuthTokenVerifier tokenVerifier = mock(NaverOAuthTokenVerifier.class);
+		AuthController controller = new AuthController(mock(AuthService.class), mock(OAuthService.class),
+			mock(RefreshTokenService.class), mock(JwtTokenProvider.class), tokenVerifier,
+			mock(NaverOAuthDisconnectService.class), true, "Strict", "http://localhost:3000",
+			"http://localhost:3000/auth/naver/callback");
+
+		assertThrows(InvalidCredentialsException.class,
+			() -> controller.naverOAuthCallback(new NaverOAuthCallbackRequest("code", "request-state"), "cookie-state"));
+
+		verify(tokenVerifier, never()).exchangeAuthorizationCode("code", "request-state");
+	}
+
+	/** Confirms a successful callback issues the disconnect token and clears the state cookie at matching paths. */
+	@Test
+	void naverPostCallbackSetsDisconnectCookieAndClearsStateCookie() {
+		OAuthService oauthService = mock(OAuthService.class);
+		NaverOAuthTokenVerifier tokenVerifier = mock(NaverOAuthTokenVerifier.class);
+		JwtTokenProvider tokenProvider = mock(JwtTokenProvider.class);
+		TokenResponse tokens = new TokenResponse("internal-access", "Bearer", 1800L, "member@example.com", "Member", Role.USER);
+		when(tokenVerifier.exchangeAuthorizationCode("code", "state")).thenReturn("naver-access-token");
+		when(oauthService.login("naver", "naver-access-token")).thenReturn(new IssuedTokens(tokens, "refresh-token"));
+		when(tokenProvider.getRefreshTokenValiditySeconds()).thenReturn(1209600L);
+		AuthController controller = new AuthController(mock(AuthService.class), oauthService,
+			mock(RefreshTokenService.class), tokenProvider, tokenVerifier,
+			mock(NaverOAuthDisconnectService.class), true, "Strict", "http://localhost:3000",
+			"http://localhost:3000/auth/naver/callback");
+
+		var response = controller.naverOAuthCallback(new NaverOAuthCallbackRequest("code", "state"), "state");
+		var cookies = response.getHeaders().get(HttpHeaders.SET_COOKIE);
+
+		assertTrue(cookies.stream().anyMatch(cookie -> cookie.startsWith("naver_access_token=naver-access-token;")
+			&& cookie.contains("Path=/api/auth/naver/disconnect")));
+		assertTrue(cookies.stream().anyMatch(cookie -> cookie.startsWith("naver_oauth_state=;")
+			&& cookie.contains("Path=/api/auth") && cookie.contains("Max-Age=0")));
+		assertTrue(cookies.stream().anyMatch(cookie -> cookie.startsWith("refresh_token=refresh-token;")));
 	}
 
 }

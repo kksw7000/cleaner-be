@@ -32,6 +32,8 @@ FLYWAY_ENABLED=true
 
 V20 Flyway 마이그레이션은 이미 생성된 Kakao 회원 중 이메일이 없는 계정과의 DB 호환을 위해 `members.email`의 NOT NULL 제약을 해제합니다. Flyway 이력이 있는 환경에서는 적용된 마이그레이션 파일을 삭제하거나 이름을 변경하지 마세요. 현재 신규 로그인 및 회원가입 흐름은 이메일을 필수로 요구합니다.
 
+V21은 네이버 연결 해제의 외부 토큰 폐기와 내부 회원 삭제를 재시도할 수 있도록 `oauth_disconnect_attempts` 테이블을 추가합니다. Flyway를 사용하는 배포에서는 새 애플리케이션을 시작하기 전에 V21을 적용해야 합니다. 이 테이블에는 네이버 Access Token 원문이 아니라 SHA-256 해시만 저장됩니다.
+
 운영 Neon 연결은 `DB_URL`과 `FLYWAY_DB_URL` 모두에 `sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory`를 지정합니다. 애플리케이션 데이터소스에는 `DefaultJavaSSLFactory`가 설정되어 있지만 Flyway는 별도 JDBC URL로 연결하므로, Flyway URL에도 `sslfactory`를 명시해야 합니다. 예: `jdbc:postgresql://<host>:5432/<database>?sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory`. 이 SSL factory는 JVM trust store를 사용하므로, 실행 JVM이 서버 인증서의 인증 기관을 신뢰해야 합니다. JDBC 드라이버는 URL에 `sslmode`가 명시되면 `DB_SSL_MODE` 속성보다 URL 값을 우선하므로, 기존 `sslmode=require`는 반드시 `verify-full`로 바꿔야 합니다. `require`는 TLS 연결만 요구하고 서버 인증서와 호스트명은 검증하지 않습니다. 로컬 Docker PostgreSQL은 TLS를 설정하지 않으므로 Compose에서만 `DB_SSL_MODE=disable`을 사용합니다.
 
 운영에서는 런타임 앱 계정과 Flyway 마이그레이션 계정을 분리합니다. Flyway는 기본 비활성화이며 런타임 배포에는 `DB_USERNAME`/`DB_PASSWORD`로 DML 권한만 가진 앱 계정을 지정합니다. 별도 배포 마이그레이션 작업에는 앱 데이터소스용 `DB_*` 설정과 함께 `FLYWAY_ENABLED=true`, `FLYWAY_DB_URL`, `FLYWAY_DB_USERNAME`, `FLYWAY_DB_PASSWORD`를 지정합니다. Neon 소유자 계정은 마이그레이션 작업에만 사용하고, 앱 계정에는 필요한 테이블의 DML 및 시퀀스 권한만 부여합니다. 로컬 Docker Compose는 Flyway를 활성화하며 단일 로컬 계정을 사용할 수 있습니다.

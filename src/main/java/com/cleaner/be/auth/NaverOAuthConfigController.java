@@ -42,7 +42,7 @@ public class NaverOAuthConfigController {
 			.secure(secureRedirect)
 			// Netlify와 Render는 서로 다른 사이트이므로 운영 HTTPS에서는 브라우저가 네이버 콜백으로 쿠키를 보내도록 None을 사용합니다.
 			.sameSite(secureRedirect ? "None" : "Lax")
-			.path("/api/auth/naver/callback")
+			.path("/api/auth")
 			.maxAge(Duration.ofMinutes(10))
 			.build();
 		response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, stateCookie.toString());

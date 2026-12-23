@@ -26,7 +26,8 @@ class NaverOAuthConfigControllerTest {
 			.andExpect(jsonPath("$.redirectUri").value("http://localhost:3000/auth/naver/callback"))
 			.andExpect(jsonPath("$.state").isNotEmpty())
 			.andExpect(jsonPath("$.clientSecret").doesNotExist())
-			.andExpect(cookie().exists("naver_oauth_state"));
+			.andExpect(cookie().exists("naver_oauth_state"))
+			.andExpect(cookie().path("naver_oauth_state", "/api/auth"));
 	}
 
 	/** 필수 네이버 설정이 비어 있으면 로그인 시작 전에 명확한 503을 반환합니다. */
